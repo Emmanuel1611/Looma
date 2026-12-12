@@ -97,6 +97,8 @@ class CheckInsScreen extends ConsumerWidget {
     CheckInType.lowBattery => Icons.battery_alert,
     CheckInType.sharingStopped => Icons.location_off,
     CheckInType.locationOff => Icons.gps_off,
+    CheckInType.tripStarted => Icons.directions,
+    CheckInType.tripArrived => Icons.flag,
   };
 
   Future<void> _checkIn(BuildContext context, WidgetRef ref) async {

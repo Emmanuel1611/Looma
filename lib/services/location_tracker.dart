@@ -3,12 +3,15 @@ import 'dart:async';
 import '../domain/entities/check_in.dart';
 import '../domain/entities/location_sample.dart';
 import '../domain/entities/space.dart';
+import '../domain/entities/trip.dart';
 import '../domain/logic/location_throttle.dart';
 import '../domain/logic/low_battery_monitor.dart';
 import '../domain/logic/power_profile.dart';
+import '../domain/logic/trip_progress.dart';
 import '../domain/repositories/check_in_repository.dart';
 import '../domain/repositories/location_repository.dart';
 import '../domain/repositories/place_repository.dart';
+import '../domain/repositories/trip_repository.dart';
 import 'geofence_service.dart';
 import 'platform_sources.dart';
 
@@ -96,7 +99,10 @@ class LocationTracker {
     LocationThrottle? throttle,
     StationaryDetector? stationary,
     LowBatteryMonitor? lowBattery,
+    this._trips,
+    TripProgressTracker? tripProgress,
   }) : _spaceStream = space,
+       _tripProgress = tripProgress ?? TripProgressTracker(),
        _throttle = throttle ?? LocationThrottle(),
        _stationary = stationary ?? StationaryDetector(),
        _lowBattery = lowBattery ?? LowBatteryMonitor();
@@ -112,6 +118,8 @@ class LocationTracker {
   final LocationThrottle _throttle;
   final StationaryDetector _stationary;
   final LowBatteryMonitor _lowBattery;
+  final TripRepository? _trips;
+  final TripProgressTracker _tripProgress;
   final void Function(TrackerStatus status)? onStatus;
   final Duration batteryPollInterval;
 
@@ -123,6 +131,8 @@ class LocationTracker {
   StreamSubscription<dynamic>? _placesSub;
   StreamSubscription<bool>? _chargingSub;
   StreamSubscription<bool>? _availabilitySub;
+  StreamSubscription<Trip?>? _tripSub;
+  Trip? _trip;
   Timer? _batteryTimer;
   Timer? _heartbeatTimer;
 
@@ -173,6 +183,7 @@ class LocationTracker {
     _spaceId = space.id;
     await _geofences.bind(uid: uid, spaceId: space.id);
     _placesSub = _places.watchPlaces(space.id).listen(_geofences.updatePlaces);
+    _tripSub = _trips?.watchTrip(space.id, uid).listen(_onTrip, onError: (Object _) {});
     _applyProfile(_selectProfile(), force: true);
     _checkLowBattery();
   }
@@ -180,8 +191,11 @@ class LocationTracker {
   Future<void> _stopTracking() async {
     await _positionSub?.cancel();
     await _placesSub?.cancel();
+    await _tripSub?.cancel();
     _positionSub = null;
     _placesSub = null;
+    _tripSub = null;
+    _trip = null;
     _heartbeatTimer?.cancel();
     _spaceId = null;
     _emitStatus();
@@ -205,6 +219,53 @@ class LocationTracker {
       _checkLowBattery();
     }
     _emitStatus();
+  }
+
+  // ---------------------------------------------------------------- trips
+
+  void _onTrip(Trip? t) {
+    final previous = _trip;
+    if (t == null || !t.isActive || previous?.startedAt != t.startedAt) _tripProgress.reset();
+    _trip = t;
+  }
+
+  Future<void> _checkTrip(String spaceId, LocationSample s) async {
+    final trip = _trip;
+    final repo = _trips;
+    if (trip == null || repo == null || !trip.isActive) return;
+    try {
+      switch (_tripProgress.onSample(trip, s)) {
+        case TripNoChange():
+          break;
+        case TripProgressUpdate(:final etaAt, :final remainingMeters):
+          await repo.updateProgress(
+            spaceId: spaceId,
+            uid: uid,
+            etaAt: etaAt,
+            remainingMeters: remainingMeters,
+          );
+        case TripArrived():
+          // Mark it locally first so a second fix can't announce it twice.
+          _trip = null;
+          await repo.finish(spaceId: spaceId, uid: uid, status: TripStatus.arrived);
+          await _checkIns.create(
+            spaceId: spaceId,
+            uid: uid,
+            type: CheckInType.tripArrived,
+            placeId: trip.destPlaceId,
+            // Heading to the partner has no place: "arrived" says enough.
+            placeName: trip.destPlaceId == null ? null : trip.destName,
+            lat: s.lat,
+            lng: s.lng,
+            batteryLevel: s.batteryLevel,
+          );
+        case TripExpired():
+          _trip = null;
+          await repo.finish(spaceId: spaceId, uid: uid, status: TripStatus.cancelled);
+      }
+    } on Object {
+      // Offline: Firestore queues the write; anything else is non-fatal.
+    }
   }
 
   // --------------------------------------------------------------- alerts
@@ -332,6 +393,7 @@ class LocationTracker {
     }
 
     await _checkGeofences(spaceId, sample);
+    await _checkTrip(spaceId, sample);
 
     final stationary = _stationary.update(sample);
     if (stationary != _isStationary) {

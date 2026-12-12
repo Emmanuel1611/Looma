@@ -283,6 +283,34 @@ service cloud.firestore {
         allow delete: if isMemberOf(spaceId) && existing().uid == uid();
       }
 
+      // ----- shared trips ("heading to X"), one doc per member -----
+      match /trips/{memberId} {
+        allow read: if isMemberOf(spaceId);
+
+        // Starting a trip (create, or overwrite a finished one).
+        allow create, update: if memberId == uid()
+          && isActiveMemberOf(spaceId)
+          && incoming().keys().hasOnly(['destName', 'destLat', 'destLng', 'arriveRadius',
+                                        'destPlaceId', 'status', 'startedAt', 'etaAt',
+                                        'remainingMeters', 'updatedAt', 'endedAt'])
+          && incoming().destName is string
+          && incoming().destName.size() >= 1 && incoming().destName.size() <= 60
+          && isLat(incoming().destLat) && isLng(incoming().destLng)
+          && incoming().arriveRadius is number
+          && incoming().arriveRadius >= 50 && incoming().arriveRadius <= 5000
+          && (incoming().get('destPlaceId', null) == null || incoming().destPlaceId is string)
+          && incoming().status in ['active', 'arrived', 'cancelled']
+          && incoming().startedAt is timestamp
+          && incoming().startedAt <= request.time
+          && (incoming().get('etaAt', null) == null || incoming().etaAt is timestamp)
+          && isOptionalNumber(incoming(), 'remainingMeters')
+          && (incoming().get('endedAt', null) == null || incoming().endedAt == request.time
+              || (resource != null && incoming().endedAt == resource.data.get('endedAt', null)))
+          && incoming().updatedAt == request.time;
+
+        allow delete: if memberId == uid() && isMemberOf(spaceId);
+      }
+
       // ----- accountability check-ins -----
       match /checkIns/{checkInId} {
         allow read: if isMemberOf(spaceId);
@@ -293,7 +321,8 @@ service cloud.firestore {
                                         'acknowledgedAt', 'acknowledgedBy'])
           && incoming().uid == uid()
           && incoming().type in ['manual', 'arrival', 'departure', 'request',
-                                 'sos', 'lowBattery', 'sharingStopped', 'locationOff']
+                                 'sos', 'lowBattery', 'sharingStopped', 'locationOff',
+                                 'tripStarted', 'tripArrived']
           && (!('message' in incoming()) || incoming().message == null
               || (incoming().message is string && incoming().message.size() <= 280))
           && (!('lat' in incoming()) || incoming().lat == null || isLat(incoming().lat))

@@ -299,6 +299,34 @@ describe('space data isolation', () => {
     }));
   });
 
+  test('trips: owner shares and updates their own trip, partner only reads', async () => {
+    await seedActiveSpace();
+    const trip = {
+      destName: 'Home', destLat: 1, destLng: 2, arriveRadius: 150, destPlaceId: 'home',
+      status: 'active', startedAt: serverTimestamp(), etaAt: null, remainingMeters: 4200,
+      updatedAt: serverTimestamp(), endedAt: null,
+    };
+    const mine = doc(db(ALICE), `spaces/${SPACE}/trips/${ALICE}`);
+    await assertSucceeds(setDoc(mine, trip));
+    await assertSucceeds(updateDoc(mine, { remainingMeters: 3000, updatedAt: serverTimestamp() }));
+    await assertSucceeds(updateDoc(mine, {
+      status: 'arrived', updatedAt: serverTimestamp(), endedAt: serverTimestamp(),
+    }));
+    await assertSucceeds(getDoc(doc(db(BOB), `spaces/${SPACE}/trips/${ALICE}`)));
+    // Not someone else's trip, not invalid data, not from outside.
+    await assertFails(setDoc(doc(db(BOB), `spaces/${SPACE}/trips/${ALICE}`), trip));
+    await assertFails(setDoc(doc(db(BOB), `spaces/${SPACE}/trips/${BOB}`), { ...trip, arriveRadius: 5 }));
+    await assertFails(setDoc(doc(db(BOB), `spaces/${SPACE}/trips/${BOB}`), { ...trip, status: 'teleported' }));
+    await assertFails(setDoc(doc(db(BOB), `spaces/${SPACE}/trips/${BOB}`), { ...trip, extra: true }));
+    await assertFails(getDoc(doc(db(EVE), `spaces/${SPACE}/trips/${ALICE}`)));
+    // Trip check-ins are accepted.
+    await assertSucceeds(setDoc(doc(db(ALICE), `spaces/${SPACE}/checkIns/t1`), {
+      uid: ALICE, type: 'tripStarted', message: 'About 20 min', placeId: 'home', placeName: 'Home',
+      lat: 1, lng: 2, batteryLevel: 50, createdAt: serverTimestamp(),
+      acknowledgedAt: null, acknowledgedBy: null,
+    }));
+  });
+
   test('pending space cannot receive location writes', async () => {
     await seedPendingSpace();
     await assertFails(setDoc(doc(db(ALICE), `spaces/${SPACE}/liveLocations/${ALICE}`), {

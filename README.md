@@ -9,6 +9,7 @@ Looma does real-time location sharing and accountability for couples, built with
 - **Background sharing**: an Android foreground service runs a persistent Dart isolate. It reads GPS and battery, adapts accuracy and update rate to the battery level, and writes to Firestore only when you have actually moved.
 - **Saved places**: long-press the map to add Home, Work and so on. Arriving at or leaving a place creates an automatic check-in, and the partner gets notified.
 - **Check-ins**: manual "I'm here" pings with a note, "please check in" requests, and a partner acknowledgement ("seen ✓").
+- **Shared trips**: tap ➦ on the partner card and pick a saved place (or your partner) to share where you're heading. Your partner sees a live arrival time on the map and is told when you arrive. The banner shows "running late" if you're 5+ minutes past the ETA. The ETA uses straight-line distance × 1.3 and your recent speed, because routing services cost money; it is an estimate.
 - **Location history**: pick a day (up to 30 days back) to see your partner's or your own route on the map, with each stop named after the saved place it's in, and the distance travelled. Open it from the 🕘 button on the partner card or ⋮ → Location history. Each phone deletes its own points older than 30 days once a day, because Firestore's automatic TTL deletion needs the paid plan.
 - **Safety alerts**: hold the red **SOS** button for 2 seconds to send your partner a loud alert with your location, then text or call your emergency contact (set under ⋮ → Emergency contact) or 112. Your partner is also told when your battery drops below 15%, when GPS is turned off, when you stop sharing, and when your phone hasn't sent a location for an hour.
 
@@ -16,7 +17,7 @@ Looma does real-time location sharing and accountability for couples, built with
 
 ![Screens](docs/screenshots/overview.png)
 
-_The screenshots use sample data and a drawn stand-in for the map tiles. Regenerate them with `flutter run -d chrome -t lib/preview/preview_main.dart` and `?screen=map` (or `signin`, `pairing`, `checkins`, `places`, `permissions`, `history`, `sos`)._
+_The screenshots use sample data and a drawn stand-in for the map tiles. Regenerate them with `flutter run -d chrome -t lib/preview/preview_main.dart` and `?screen=map` (or `signin`, `pairing`, `checkins`, `places`, `permissions`, `history`, `sos`, `trip`)._
 
 | Doc | What's in it |
 |---|---|
@@ -61,6 +62,6 @@ To publish on Google Play you'll need the background-location declaration form a
 ## Tests
 
 ```sh
-flutter test                      # domain logic, tracker, pairing transaction (51 tests)
-cd test/rules && npm i && npm test  # security rules on the Firestore emulator (19 tests, needs Java)
+flutter test                      # domain logic, tracker, pairing transaction (58 tests)
+cd test/rules && npm i && npm test  # security rules on the Firestore emulator (20 tests, needs Java)
 ```

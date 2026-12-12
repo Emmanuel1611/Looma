@@ -5,10 +5,12 @@ import 'package:looma/domain/entities/check_in.dart';
 import 'package:looma/domain/entities/location_sample.dart';
 import 'package:looma/domain/entities/saved_place.dart';
 import 'package:looma/domain/entities/space.dart';
+import 'package:looma/domain/entities/trip.dart';
 import 'package:looma/domain/logic/power_profile.dart';
 import 'package:looma/domain/repositories/check_in_repository.dart';
 import 'package:looma/domain/repositories/location_repository.dart';
 import 'package:looma/domain/repositories/place_repository.dart';
+import 'package:looma/domain/repositories/trip_repository.dart';
 import 'package:looma/services/geofence_service.dart';
 import 'package:looma/services/location_tracker.dart';
 import 'package:looma/services/platform_sources.dart';
@@ -100,6 +102,41 @@ class FakeCheckIns implements CheckInRepository {
   }) async {}
 }
 
+class FakeTrips implements TripRepository {
+  final controller = StreamController<Trip?>.broadcast();
+  final progress = <double>[];
+  final finished = <TripStatus>[];
+  @override
+  Stream<Trip?> watchTrip(String spaceId, String uid) => controller.stream;
+  @override
+  Stream<List<Trip>> watchTrips(String spaceId) => const Stream.empty();
+  @override
+  Future<void> start({
+    required String spaceId,
+    required String uid,
+    required String destName,
+    required double destLat,
+    required double destLng,
+    required double arriveRadius,
+    String? destPlaceId,
+    DateTime? etaAt,
+    double? remainingMeters,
+  }) async {}
+  @override
+  Future<void> updateProgress({
+    required String spaceId,
+    required String uid,
+    required DateTime etaAt,
+    required double remainingMeters,
+  }) async => progress.add(remainingMeters);
+  @override
+  Future<void> finish({
+    required String spaceId,
+    required String uid,
+    required TripStatus status,
+  }) async => finished.add(status);
+}
+
 class FakePositions implements PositionSource {
   final requested = <PowerProfile>[];
   final controller = StreamController<LocationSample>.broadcast();
@@ -155,6 +192,7 @@ void main() {
   late FakeCheckIns checkIns;
   late FakePositions positions;
   late FakeBattery battery;
+  late FakeTrips trips;
   late StreamController<Space?> space;
   late LocationTracker tracker;
 
@@ -163,6 +201,7 @@ void main() {
     checkIns = FakeCheckIns();
     positions = FakePositions();
     battery = FakeBattery(80);
+    trips = FakeTrips();
     space = StreamController<Space?>();
     tracker = LocationTracker(
       uid: 'a',
@@ -173,6 +212,7 @@ void main() {
       positions: positions,
       battery: battery,
       geofences: GeofenceService(InMemoryGeofenceStore()),
+      trips: trips,
     );
     await tracker.start();
   });
@@ -287,5 +327,33 @@ void main() {
     await settle();
     await settle();
     expect(checkIns.created, isEmpty);
+  });
+
+  test('a shared trip publishes ETA updates and announces arrival once', () async {
+    space.add(active);
+    await settle();
+    // Heading to Home (at the origin) from 2 km north.
+    trips.controller.add(
+      Trip(
+        uid: 'a',
+        destName: 'Home',
+        destPlaceId: 'h',
+        destLat: home.lat,
+        destLng: home.lng,
+        arriveRadius: 100,
+        status: TripStatus.active,
+        startedAt: t0,
+      ),
+    );
+    await settle();
+    for (var i = 0; i <= 100; i++) {
+      await tracker.handleSample(at((2000 - i * 25).clamp(0, 2000).toDouble(), i * 10));
+    }
+    expect(trips.progress, isNotEmpty);
+    expect(trips.progress.first, greaterThan(trips.progress.last));
+    expect(trips.finished, [TripStatus.arrived]);
+    expect(checkIns.created.where((c) => c.$1 == CheckInType.tripArrived).toList(), [
+      (CheckInType.tripArrived, 'Home'),
+    ]);
   });
 }

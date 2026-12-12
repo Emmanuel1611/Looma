@@ -22,6 +22,12 @@ enum CheckInType {
 
   /// Automatic: the phone's GPS was turned off or location permission revoked.
   locationOff,
+
+  /// User started sharing a trip ("Heading to Home, about 20 min").
+  tripStarted,
+
+  /// Automatic: the shared trip reached its destination.
+  tripArrived,
 }
 
 /// An accountability ping. Stored at `spaces/{id}/checkIns/{checkInId}`.

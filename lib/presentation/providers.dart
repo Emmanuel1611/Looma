@@ -1,5 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../data/repositories/firebase_auth_repository.dart';
@@ -113,4 +115,12 @@ final checkInsProvider = StreamProvider<List<CheckIn>>((ref) {
 
 final trackerStatusProvider = StreamProvider<TrackerStatus?>(
   (ref) => ref.watch(backgroundServiceProvider).statusUpdates(),
+);
+
+/// Base map layer. Overridable so previews/tests don't need network tiles.
+final mapBaseLayerProvider = Provider<Widget>(
+  (_) => TileLayer(
+    urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+    userAgentPackageName: 'com.looma.looma',
+  ),
 );

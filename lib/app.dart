@@ -8,23 +8,29 @@ import 'presentation/pairing/pairing_screen.dart';
 import 'presentation/providers.dart';
 import 'presentation/widgets/async_view.dart';
 
+/// Brand colour taken from the logo gradient.
+const loomaSeed = Color(0xFFEE4D78);
+
+ThemeData loomaTheme(Brightness brightness) => ThemeData(
+  colorScheme: ColorScheme.fromSeed(
+    seedColor: loomaSeed,
+    brightness: brightness,
+    // Keeps the logo's saturated pink instead of a muted tone.
+    dynamicSchemeVariant: DynamicSchemeVariant.fidelity,
+  ),
+  useMaterial3: true,
+);
+
 class LoomaApp extends StatelessWidget {
   const LoomaApp({super.key});
 
   @override
   Widget build(BuildContext context) {
-    final scheme = ColorScheme.fromSeed(seedColor: const Color(0xFFE85D75));
     return MaterialApp(
       title: 'Looma',
       debugShowCheckedModeBanner: false,
-      theme: ThemeData(colorScheme: scheme, useMaterial3: true),
-      darkTheme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: const Color(0xFFE85D75),
-          brightness: Brightness.dark,
-        ),
-        useMaterial3: true,
-      ),
+      theme: loomaTheme(Brightness.light),
+      darkTheme: loomaTheme(Brightness.dark),
       home: const _Gate(),
     );
   }

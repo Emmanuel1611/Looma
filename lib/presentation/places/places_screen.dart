@@ -35,7 +35,7 @@ class PlacesScreen extends ConsumerWidget {
         final distance = me == null ? null : distanceInMeters(me.lat, me.lng, p.lat, p.lng);
         final inside = distance != null && distance <= p.radiusMeters;
         return ListTile(
-          leading: CircleAvatar(child: Icon(inside ? Icons.home : Icons.place)),
+          leading: CircleAvatar(child: Icon(inside ? Icons.where_to_vote : Icons.place)),
           title: Text(p.name),
           subtitle: Text(
             '${p.radiusMeters.round()} m radius'

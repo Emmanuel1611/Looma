@@ -18,4 +18,22 @@ abstract interface class LocationRepository {
     required String uid,
     int limit = 100,
   });
+
+  /// One member's breadcrumbs with `from <= recordedAt < to`, oldest first.
+  Future<List<LocationSample>> historyBetween({
+    required String spaceId,
+    required String uid,
+    required DateTime from,
+    required DateTime to,
+    int limit = 3000,
+  });
+
+  /// Deletes up to [maxPoints] of the member's own breadcrumbs recorded
+  /// before [before]. Returns how many were deleted.
+  Future<int> deleteHistoryBefore({
+    required String spaceId,
+    required String uid,
+    required DateTime before,
+    int maxPoints = 2000,
+  });
 }

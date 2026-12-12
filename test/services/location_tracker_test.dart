@@ -31,6 +31,26 @@ class FakeLocations implements LocationRepository {
     required String uid,
     int limit = 100,
   }) async => const [];
+
+  final deletedBefore = <DateTime>[];
+  @override
+  Future<List<LocationSample>> historyBetween({
+    required String spaceId,
+    required String uid,
+    required DateTime from,
+    required DateTime to,
+    int limit = 3000,
+  }) async => const [];
+  @override
+  Future<int> deleteHistoryBefore({
+    required String spaceId,
+    required String uid,
+    required DateTime before,
+    int maxPoints = 2000,
+  }) async {
+    deletedBefore.add(before);
+    return 7;
+  }
 }
 
 class FakePlaces implements PlaceRepository {

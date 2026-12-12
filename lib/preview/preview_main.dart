@@ -1,7 +1,7 @@
 // Design preview: renders each screen with sample data and no Firebase.
 //
 //   flutter run -d chrome -t lib/preview/preview_main.dart
-//   then open ?screen=signin|pairing|map|checkins|places|permissions
+//   then open ?screen=signin|pairing|map|checkins|places|permissions|history|sos
 //
 // Used to produce the screenshots in docs/screenshots. Not part of the app.
 import 'dart:math' as math;
@@ -17,7 +17,9 @@ import '../domain/entities/saved_place.dart';
 import '../domain/entities/space.dart';
 import '../domain/logic/power_profile.dart';
 import '../domain/repositories/check_in_repository.dart';
+import '../domain/repositories/location_repository.dart';
 import '../presentation/auth/sign_in_screen.dart';
+import '../presentation/history/history_screen.dart';
 import '../presentation/home/home_screen.dart';
 import '../presentation/home/sharing_controller.dart';
 import '../presentation/onboarding/permissions_screen.dart';
@@ -94,6 +96,25 @@ void main() {
   ];
 
   final checkIns = [
+    if (screen == 'sos')
+      CheckIn(
+        id: 'c0',
+        uid: 'partner',
+        type: CheckInType.sos,
+        message: 'SOS: I need help',
+        lat: 0.34741,
+        lng: 32.58282,
+        batteryLevel: 41,
+        createdAt: now.subtract(const Duration(minutes: 1)),
+      ),
+    if (screen == 'sos')
+      CheckIn(
+        id: 'c00',
+        uid: 'partner',
+        type: CheckInType.lowBattery,
+        batteryLevel: 14,
+        createdAt: now.subtract(const Duration(minutes: 3)),
+      ),
     CheckIn(
       id: 'c1',
       uid: 'partner',
@@ -146,8 +167,9 @@ void main() {
     'signin' => const SignInScreen(),
     'pairing' => const PairingScreen(),
     'permissions' => const PermissionsScreen(),
-    'checkins' => const HomeScreen(initialTab: 1),
+    'checkins' || 'sos' => const HomeScreen(initialTab: 1),
     'places' => const HomeScreen(initialTab: 2),
+    'history' => const HistoryScreen(),
     _ => const HomeScreen(),
   };
 
@@ -175,6 +197,9 @@ void main() {
         ),
         sharingControllerProvider.overrideWith(_PreviewSharing.new),
         checkInRepositoryProvider.overrideWithValue(_NoopCheckIns()),
+        locationRepositoryProvider.overrideWithValue(
+          _SampleHistory(home: home, gym: gym, work: work),
+        ),
         mapBaseLayerProvider.overrideWithValue(const _SampleStreets()),
       ],
       child: MaterialApp(
@@ -213,6 +238,68 @@ class _NoopCheckIns implements CheckInRepository {
     required String checkInId,
     required String uid,
   }) async {}
+}
+
+/// A believable day: home, a drive to the gym, work, then home again.
+class _SampleHistory implements LocationRepository {
+  _SampleHistory({required this.home, required this.gym, required this.work});
+  final SavedPlace home, gym, work;
+
+  @override
+  Future<List<LocationSample>> historyBetween({
+    required String spaceId,
+    required String uid,
+    required DateTime from,
+    required DateTime to,
+    int limit = 3000,
+  }) async {
+    final pts = <LocationSample>[];
+    void leg(SavedPlace a, SavedPlace b, DateTime start, int minutes) {
+      for (var i = 0; i <= minutes; i++) {
+        final f = i / minutes;
+        // A gentle curve so the route doesn't look like a ruler.
+        final bend = math.sin(f * math.pi) * 0.0012;
+        pts.add(
+          LocationSample(
+            lat: a.lat + (b.lat - a.lat) * f + bend,
+            lng: a.lng + (b.lng - a.lng) * f - bend,
+            recordedAt: start.add(Duration(minutes: i)),
+          ),
+        );
+      }
+    }
+
+    DateTime at(int h, int m) => from.add(Duration(hours: h, minutes: m));
+    pts.add(LocationSample(lat: home.lat, lng: home.lng, recordedAt: at(0, 5)));
+    leg(home, gym, at(6, 40), 12);
+    leg(gym, work, at(8, 5), 15);
+    leg(work, home, at(17, 30), 18);
+    return pts.where((p) => p.recordedAt.isBefore(DateTime.now())).toList();
+  }
+
+  @override
+  Stream<List<LiveLocation>> watchLiveLocations(String spaceId) => const Stream.empty();
+  @override
+  Future<void> publish({
+    required String spaceId,
+    required String uid,
+    required LocationSample sample,
+    required String profile,
+    required bool appendHistory,
+  }) async {}
+  @override
+  Future<List<LocationSample>> recentHistory({
+    required String spaceId,
+    required String uid,
+    int limit = 100,
+  }) async => const [];
+  @override
+  Future<int> deleteHistoryBefore({
+    required String spaceId,
+    required String uid,
+    required DateTime before,
+    int maxPoints = 2000,
+  }) async => 0;
 }
 
 /// Stand-in for map tiles (the preview has no tile server access).

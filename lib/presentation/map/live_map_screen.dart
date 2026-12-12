@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/geo.dart';
 import '../../domain/entities/location_sample.dart';
+import '../history/history_screen.dart';
 import '../home/sharing_controller.dart';
 import '../onboarding/permissions_screen.dart';
 import '../places/add_place_dialog.dart';
@@ -205,6 +206,9 @@ class _LiveMapScreenState extends ConsumerState<LiveMapScreen> {
             statusText: status?.active == true ? status!.describe() : null,
             onFocusPartner: () => _focus(partnerLoc),
             onFocusMe: () => _focus(myLoc),
+            onHistory: () =>
+                Navigator.of(context)
+                    .push(MaterialPageRoute<void>(builder: (_) => const HistoryScreen())),
           ),
         ),
       ],
@@ -220,6 +224,7 @@ class _PartnerCard extends StatelessWidget {
     required this.statusText,
     required this.onFocusPartner,
     required this.onFocusMe,
+    required this.onHistory,
   });
 
   final String name;
@@ -228,6 +233,7 @@ class _PartnerCard extends StatelessWidget {
   final String? statusText;
   final VoidCallback onFocusPartner;
   final VoidCallback onFocusMe;
+  final VoidCallback onHistory;
 
   @override
   Widget build(BuildContext context) {
@@ -276,6 +282,7 @@ class _PartnerCard extends StatelessWidget {
                 ],
               ),
             ),
+            IconButton(tooltip: 'History', icon: const Icon(Icons.history), onPressed: onHistory),
             IconButton(tooltip: 'Me', icon: const Icon(Icons.my_location), onPressed: onFocusMe),
             IconButton.filledTonal(
               tooltip: 'Find $name',

@@ -19,6 +19,7 @@ import '../domain/entities/space.dart';
 import '../domain/logic/stale_location_monitor.dart';
 import '../firebase_options.dart';
 import 'geofence_service.dart';
+import 'history_cleanup.dart';
 import 'location_tracker.dart';
 import 'notification_service.dart';
 import 'partner_activity_watcher.dart';
@@ -199,6 +200,26 @@ Future<void> backgroundEntryPoint(ServiceInstance service) async {
     );
   });
 
+  // Spark has no TTL, so trim our own history older than 30 days, once a
+  // day. Checked on (re)pairing and every few hours.
+  final cleanup = HistoryCleanup(locations, SharedPrefsCleanupClockStore());
+  String? activeSpaceId;
+  Future<void> tidy() async {
+    final id = activeSpaceId;
+    if (id == null) return;
+    try {
+      await cleanup.runIfDue(spaceId: id, uid: uid);
+    } on Object {
+      // Offline or quota: try again next time.
+    }
+  }
+
+  final cleanupSub = space.listen((s) {
+    activeSpaceId = (s != null && s.isActive) ? s.id : null;
+    tidy();
+  }, onError: (Object _) {});
+  final cleanupTimer = Timer.periodic(const Duration(hours: 6), (_) => tidy());
+
   await tracker.start();
 
   service.on(BackgroundLocationService._requestStatusEvent).listen((_) {
@@ -210,6 +231,8 @@ Future<void> backgroundEntryPoint(ServiceInstance service) async {
     await partnerSub.cancel();
     await quietSub.cancel();
     quietTimer.cancel();
+    await cleanupSub.cancel();
+    cleanupTimer.cancel();
     await tracker.stop();
     service.invoke(BackgroundLocationService._statusEvent, null);
     await service.stopSelf();

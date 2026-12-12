@@ -70,4 +70,52 @@ class FirestoreLocationRepository implements LocationRepository {
         .get();
     return q.docs.map(historyFromDoc).toList();
   }
+
+  @override
+  Future<List<LocationSample>> historyBetween({
+    required String spaceId,
+    required String uid,
+    required DateTime from,
+    required DateTime to,
+    int limit = 3000,
+  }) async {
+    // Descending to reuse the existing (uid ASC, recordedAt DESC) index.
+    final q = await _db
+        .collection(FirestorePaths.spaceHistory(spaceId))
+        .where('uid', isEqualTo: uid)
+        .where('recordedAt', isGreaterThanOrEqualTo: Timestamp.fromDate(from))
+        .where('recordedAt', isLessThan: Timestamp.fromDate(to))
+        .orderBy('recordedAt', descending: true)
+        .limit(limit)
+        .get();
+    return q.docs.reversed.map(historyFromDoc).toList();
+  }
+
+  @override
+  Future<int> deleteHistoryBefore({
+    required String spaceId,
+    required String uid,
+    required DateTime before,
+    int maxPoints = 2000,
+  }) async {
+    var deleted = 0;
+    while (deleted < maxPoints) {
+      final q = await _db
+          .collection(FirestorePaths.spaceHistory(spaceId))
+          .where('uid', isEqualTo: uid)
+          .where('recordedAt', isLessThan: Timestamp.fromDate(before))
+          .orderBy('recordedAt', descending: true)
+          .limit(400)
+          .get();
+      if (q.docs.isEmpty) break;
+      final batch = _db.batch();
+      for (final d in q.docs) {
+        batch.delete(d.reference);
+      }
+      await batch.commit();
+      deleted += q.docs.length;
+      if (q.docs.length < 400) break;
+    }
+    return deleted;
+  }
 }

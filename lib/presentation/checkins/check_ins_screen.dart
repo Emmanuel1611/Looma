@@ -5,6 +5,7 @@ import '../../core/geo.dart';
 import '../../domain/entities/check_in.dart';
 import '../../domain/logic/power_profile.dart';
 import '../../services/notification_service.dart';
+import '../partner/partner_actions.dart';
 import '../providers.dart';
 import '../widgets/async_view.dart';
 
@@ -70,7 +71,28 @@ class CheckInsScreen extends ConsumerWidget {
                         '${sos && !mine && !c.isAcknowledged ? '\nTap to let them know you saw it' : ''}',
                       ),
                       isThreeLine: true,
-                      trailing: Icon(_icon(c.type)),
+                      trailing: (!mine && _heartable.contains(c.type))
+                          ? IconButton(
+                              tooltip: 'Send "Glad you made it ❤️"',
+                              icon: const Icon(Icons.favorite_border, color: Colors.pink),
+                              onPressed: () async {
+                                await sendQuickMessage(ref, 'Glad you made it ❤️');
+                                if (!c.isAcknowledged) {
+                                  await ref
+                                      .read(checkInRepositoryProvider)
+                                      .acknowledge(
+                                        spaceId: ref.read(spaceProvider).value!.id,
+                                        checkInId: c.id,
+                                        uid: uid!,
+                                      );
+                                }
+                                if (context.mounted) {
+                                  ScaffoldMessenger.of(context)
+                                      .showSnackBar(const SnackBar(content: Text('Sent ❤️')));
+                                }
+                              },
+                            )
+                          : Icon(_icon(c.type)),
                       onTap: (!mine && !c.isAcknowledged)
                           ? () => ref
                                 .read(checkInRepositoryProvider)
@@ -88,6 +110,9 @@ class CheckInsScreen extends ConsumerWidget {
     );
   }
 
+  /// Partner check-ins you can answer with a heart, Life360 style.
+  static const _heartable = {CheckInType.arrival, CheckInType.tripArrived};
+
   static IconData _icon(CheckInType t) => switch (t) {
     CheckInType.manual => Icons.check_circle_outline,
     CheckInType.arrival => Icons.login,
@@ -101,6 +126,7 @@ class CheckInsScreen extends ConsumerWidget {
     CheckInType.tripArrived => Icons.flag,
     CheckInType.sharingPaused => Icons.pause_circle_outline,
     CheckInType.sharingResumed => Icons.play_circle_outline,
+    CheckInType.quickMessage => Icons.chat_bubble_outline,
   };
 
   Future<void> _checkIn(BuildContext context, WidgetRef ref) async {

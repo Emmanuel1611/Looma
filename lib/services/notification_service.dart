@@ -5,6 +5,7 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 
 import '../core/stable_hash.dart';
 import '../domain/entities/check_in.dart';
+import 'muted_places_store.dart';
 
 /// Owns notification channels and partner-activity notifications.
 ///
@@ -12,10 +13,19 @@ import '../domain/entities/check_in.dart';
 /// ids are derived from the check-in id with a stable hash, so if both
 /// isolates react to the same check-in the second one replaces the first.
 class NotificationService {
-  NotificationService([FlutterLocalNotificationsPlugin? plugin])
-    : _plugin = plugin ?? FlutterLocalNotificationsPlugin();
+  NotificationService([FlutterLocalNotificationsPlugin? plugin, MutedPlacesStore? muted])
+    : _plugin = plugin ?? FlutterLocalNotificationsPlugin(),
+      _muted = muted ?? MutedPlacesStore();
 
   final FlutterLocalNotificationsPlugin _plugin;
+  final MutedPlacesStore _muted;
+
+  /// Arrivals and departures at a muted place stay in the feed but don't
+  /// notify. Everything else, safety alerts above all, always notifies.
+  static bool shouldNotify(CheckIn c, Set<String> mutedPlaceIds) {
+    final placeEvent = c.type == CheckInType.arrival || c.type == CheckInType.departure;
+    return !(placeEvent && c.placeId != null && mutedPlaceIds.contains(c.placeId));
+  }
 
   static const trackingChannelId = 'looma_tracking';
   static const trackingNotificationId = 4242;
@@ -96,7 +106,10 @@ class NotificationService {
     ),
   );
 
-  Future<void> showPartnerCheckIn(CheckIn c, {required String partnerName}) {
+  Future<void> showPartnerCheckIn(CheckIn c, {required String partnerName}) async {
+    if (c.type == CheckInType.arrival || c.type == CheckInType.departure) {
+      if (!shouldNotify(c, await _muted.load())) return;
+    }
     final (title, body) = describe(c, partnerName: partnerName);
     if (c.type == CheckInType.sos) return _showSos(c, title: title, body: body);
     return _plugin.show(
@@ -212,6 +225,7 @@ class NotificationService {
         '$partnerName is sharing location again',
         '${c.message ?? 'Resumed'}$battery',
       ),
+      CheckInType.quickMessage => ('$partnerName: ${c.message ?? '❤️'}', 'Quick message'),
       CheckInType.locationOff => (
         "$partnerName's location is off",
         'GPS was turned off or permission removed$battery',

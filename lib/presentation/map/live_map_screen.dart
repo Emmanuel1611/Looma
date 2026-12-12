@@ -5,12 +5,12 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/geo.dart';
 import '../../domain/entities/location_sample.dart';
-import '../history/history_screen.dart';
 import '../home/pause_sheet.dart';
 import '../home/sharing_controller.dart';
 import '../onboarding/permissions_screen.dart';
 import '../places/add_place_dialog.dart';
 import '../providers.dart';
+import '../partner/partner_actions.dart';
 import '../trips/trip_ui.dart';
 import '../widgets/async_view.dart';
 
@@ -222,10 +222,10 @@ class _LiveMapScreenState extends ConsumerState<LiveMapScreen> {
                 : 'Paused sharing ${pauseUntilText(context, partnerPause)}',
             onFocusPartner: () => _focus(partnerLoc),
             onFocusMe: () => _focus(myLoc),
-            onShareTrip: () => startTripFlow(context, ref),
-            onHistory: () =>
-                Navigator.of(context)
-                    .push(MaterialPageRoute<void>(builder: (_) => const HistoryScreen())),
+            onDirections: () => partnerLoc == null
+                ? null
+                : openDirections(partnerLoc.lat, partnerLoc.lng, label: partner?.displayName),
+            onMore: () => showPartnerActions(context, ref),
           ),
         ),
       ],
@@ -241,8 +241,8 @@ class _PartnerCard extends StatelessWidget {
     required this.statusText,
     required this.onFocusPartner,
     required this.onFocusMe,
-    required this.onHistory,
-    required this.onShareTrip,
+    required this.onMore,
+    required this.onDirections,
     this.pauseText,
   });
 
@@ -252,8 +252,8 @@ class _PartnerCard extends StatelessWidget {
   final String? statusText;
   final VoidCallback onFocusPartner;
   final VoidCallback onFocusMe;
-  final VoidCallback onHistory;
-  final VoidCallback onShareTrip;
+  final VoidCallback onMore;
+  final VoidCallback onDirections;
   final String? pauseText;
 
   @override
@@ -324,16 +324,16 @@ class _PartnerCard extends StatelessWidget {
               ),
             ),
             IconButton(
-              tooltip: 'Share a trip',
+              tooltip: 'Directions to $name',
               visualDensity: VisualDensity.compact,
-              icon: const Icon(Icons.directions),
-              onPressed: onShareTrip,
+              icon: const Icon(Icons.navigation_outlined),
+              onPressed: p == null ? null : onDirections,
             ),
             IconButton(
-              tooltip: 'History',
+              tooltip: 'More: message, check in, trip, history',
               visualDensity: VisualDensity.compact,
-              icon: const Icon(Icons.history),
-              onPressed: onHistory,
+              icon: const Icon(Icons.more_horiz),
+              onPressed: onMore,
             ),
             IconButton(
               tooltip: 'Me',

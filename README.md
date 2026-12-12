@@ -23,7 +23,8 @@ _The screenshots use sample data and a drawn stand-in for the map tiles. Regener
 
 ## Firebase setup
 
-1. Create a Firebase project and enable **Authentication → Email/Password** and **Cloud Firestore**.
+1. Create a Firebase project and enable **Cloud Firestore**. Under **Authentication → Sign-in method**, enable **Email/Password** and **Google**.
+   For Google sign-in on Android, add your signing key's SHA-1 and SHA-256 fingerprints under **Project settings → Your apps → Android app**. Get them with `cd android && ./gradlew signingReport` (use the `debug` variant, since release builds are currently signed with the debug key).
 2. Generate the config. This overwrites the placeholder `lib/firebase_options.dart` and adds `google-services.json`:
    ```sh
    dart pub global activate flutterfire_cli

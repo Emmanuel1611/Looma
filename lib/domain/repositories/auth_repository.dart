@@ -9,5 +9,10 @@ abstract interface class AuthRepository {
     required String password,
     required String displayName,
   });
+
+  /// OAuth sign-in with a Google account. Returns false if the user
+  /// cancelled. Creates the Looma profile on first sign-in.
+  Future<bool> signInWithGoogle();
+
   Future<void> signOut();
 }

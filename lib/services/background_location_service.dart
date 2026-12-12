@@ -14,7 +14,9 @@ import '../data/repositories/firestore_place_repository.dart';
 import '../data/repositories/firestore_space_repository.dart';
 import '../data/repositories/firestore_user_repository.dart';
 import '../domain/entities/check_in.dart';
+import '../domain/entities/location_sample.dart';
 import '../domain/entities/space.dart';
+import '../domain/logic/stale_location_monitor.dart';
 import '../firebase_options.dart';
 import 'geofence_service.dart';
 import 'location_tracker.dart';
@@ -111,6 +113,7 @@ Future<void> backgroundEntryPoint(ServiceInstance service) async {
   final users = FirestoreUserRepository(db);
   final spaces = FirestoreSpaceRepository(db);
   final checkIns = FirestoreCheckInRepository(db);
+  final locations = FirestoreLocationRepository(db);
 
   // users/{uid}.spaceId -> spaces/{spaceId}, re-binding when it changes.
   final Stream<Space?> space = users
@@ -124,7 +127,7 @@ Future<void> backgroundEntryPoint(ServiceInstance service) async {
   final tracker = LocationTracker(
     uid: uid,
     space: space,
-    locations: FirestoreLocationRepository(db),
+    locations: locations,
     places: FirestorePlaceRepository(db),
     checkIns: checkIns,
     positions: const GeolocatorPositionSource(),
@@ -145,6 +148,7 @@ Future<void> backgroundEntryPoint(ServiceInstance service) async {
   // is closed. Same ids as the UI isolate uses, so no duplicates.
   final watcher = PartnerActivityWatcher(checkIns);
   final startedAt = DateTime.now();
+  final quiet = StaleLocationMonitor();
   final partnerSub = space
       .switchMap<(Space, CheckIn)>((s) {
         if (s == null || !s.isActive) return const Stream.empty();
@@ -152,6 +156,9 @@ Future<void> backgroundEntryPoint(ServiceInstance service) async {
       })
       .listen((pair) async {
         final (s, checkIn) = pair;
+        if (checkIn.type == CheckInType.sharingStopped) {
+          quiet.noteExplicitStop(checkIn.createdAt ?? DateTime.now());
+        }
         final partnerId = s.partnerOf(uid);
         final partner = partnerId == null
             ? null
@@ -162,6 +169,36 @@ Future<void> backgroundEntryPoint(ServiceInstance service) async {
         );
       }, onError: (Object _) {});
 
+  // Partner's phone gone quiet (off, dead, no signal, Looma killed):
+  // there is no server on the free plan, so this phone watches for it.
+  String? quietPartner;
+  int? quietBattery;
+  final quietSub = space
+      .switchMap<LiveLocation?>((s) {
+        final partnerId = s?.partnerOf(uid);
+        if (s == null || !s.isActive || partnerId == null) return const Stream.empty();
+        quietPartner = partnerId;
+        return locations
+            .watchLiveLocations(s.id)
+            .map((all) => all.where((l) => l.uid == partnerId).firstOrNull);
+      })
+      .listen((l) {
+        quiet.noteUpdate(l?.updatedAt, now: DateTime.now());
+        quietBattery = l?.batteryLevel;
+      }, onError: (Object _) {});
+  final quietTimer = Timer.periodic(const Duration(minutes: 5), (_) async {
+    final partnerId = quietPartner;
+    final last = quiet.lastUpdate;
+    if (partnerId == null || last == null || !quiet.check(DateTime.now())) return;
+    final partner = await users.watchUser(partnerId).first.catchError((_) => null);
+    await notifications.showPartnerQuiet(
+      partnerUid: partnerId,
+      partnerName: partner?.displayName ?? 'your partner',
+      since: DateTime.now().difference(last),
+      batteryLevel: quietBattery,
+    );
+  });
+
   await tracker.start();
 
   service.on(BackgroundLocationService._requestStatusEvent).listen((_) {
@@ -171,6 +208,8 @@ Future<void> backgroundEntryPoint(ServiceInstance service) async {
 
   service.on(BackgroundLocationService._stopEvent).listen((_) async {
     await partnerSub.cancel();
+    await quietSub.cancel();
+    quietTimer.cancel();
     await tracker.stop();
     service.invoke(BackgroundLocationService._statusEvent, null);
     await service.stopSelf();

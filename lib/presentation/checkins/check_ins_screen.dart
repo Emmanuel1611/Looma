@@ -55,7 +55,10 @@ class CheckInsScreen extends ConsumerWidget {
                     final mine = c.uid == uid;
                     final name = mine ? 'You' : (partner?.displayName ?? 'Partner');
                     final (title, body) = NotificationService.describe(c, partnerName: name);
+                    final sos = c.type == CheckInType.sos;
                     return ListTile(
+                      tileColor: sos ? const Color(0xFFD32F2F).withValues(alpha: 0.10) : null,
+                      iconColor: sos ? const Color(0xFFD32F2F) : null,
                       leading: Avatar(
                         name: mine ? (me?.displayName ?? 'Me') : (partner?.displayName ?? '?'),
                         color: mine ? Theme.of(context).colorScheme.secondary : null,
@@ -63,7 +66,8 @@ class CheckInsScreen extends ConsumerWidget {
                       title: Text(title),
                       subtitle: Text(
                         '$body\n${timeAgo(c.createdAt)}'
-                        '${c.isAcknowledged ? ' · seen ✓' : ''}',
+                        '${c.isAcknowledged ? (sos ? (mine ? ' · they\'re on it ✓' : ' · you saw it ✓') : ' · seen ✓') : ''}'
+                        '${sos && !mine && !c.isAcknowledged ? '\nTap to let them know you saw it' : ''}',
                       ),
                       isThreeLine: true,
                       trailing: Icon(_icon(c.type)),
@@ -89,6 +93,10 @@ class CheckInsScreen extends ConsumerWidget {
     CheckInType.arrival => Icons.login,
     CheckInType.departure => Icons.logout,
     CheckInType.request => Icons.help_outline,
+    CheckInType.sos => Icons.sos,
+    CheckInType.lowBattery => Icons.battery_alert,
+    CheckInType.sharingStopped => Icons.location_off,
+    CheckInType.locationOff => Icons.gps_off,
   };
 
   Future<void> _checkIn(BuildContext context, WidgetRef ref) async {

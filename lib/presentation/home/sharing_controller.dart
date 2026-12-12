@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../domain/entities/check_in.dart';
 import '../../services/permission_service.dart';
 import '../providers.dart';
 
@@ -53,10 +54,33 @@ class SharingController extends AsyncNotifier<SharingState> {
     });
   }
 
-  Future<void> stop() async {
+  /// Stops the tracker. With [announce], the partner gets a "stopped
+  /// sharing" check-in so the silence isn't mistaken for something worse.
+  Future<void> stop({bool announce = true}) async {
+    final wasRunning = await ref.read(backgroundServiceProvider).isRunning();
+    if (announce && wasRunning) await _announceStop();
     await ref.read(backgroundServiceProvider).stop();
     await Future<void>.delayed(const Duration(milliseconds: 300));
     await refresh();
+  }
+
+  Future<void> _announceStop() async {
+    final uid = ref.read(authUidProvider).value;
+    final space = ref.read(spaceProvider).value;
+    if (uid == null || space == null || !space.isActive) return;
+    try {
+      await ref
+          .read(checkInRepositoryProvider)
+          .create(
+            spaceId: space.id,
+            uid: uid,
+            type: CheckInType.sharingStopped,
+            batteryLevel: await ref.read(batterySourceProvider).level(),
+          )
+          .timeout(const Duration(seconds: 5));
+    } on Object {
+      // Offline: Firestore keeps the write queued; never block stopping.
+    }
   }
 }
 

@@ -53,6 +53,7 @@ class FakePlaces implements PlaceRepository {
 
 class FakeCheckIns implements CheckInRepository {
   final created = <(CheckInType, String?)>[];
+  final batteries = <int?>[];
   @override
   Future<void> create({
     required String spaceId,
@@ -64,7 +65,11 @@ class FakeCheckIns implements CheckInRepository {
     double? lat,
     double? lng,
     int? batteryLevel,
-  }) async => created.add((type, placeName));
+  }) async {
+    created.add((type, placeName));
+    batteries.add(batteryLevel);
+  }
+
   @override
   Stream<List<CheckIn>> watchCheckIns(String spaceId, {int limit = 50}) => const Stream.empty();
   @override
@@ -86,6 +91,10 @@ class FakePositions implements PositionSource {
 
   @override
   Future<LocationSample?> current(PowerProfile profile) async => null;
+
+  final availability = StreamController<bool>.broadcast();
+  @override
+  Stream<bool> availabilityChanges() => availability.stream;
 }
 
 class FakeBattery implements BatterySource {
@@ -194,5 +203,69 @@ void main() {
     await tracker.handleSample(at(0, 0));
     expect(locations.published, isEmpty);
     expect(tracker.status.active, isFalse);
+  });
+
+  test('tells the partner once when the battery runs low', () async {
+    space.add(active);
+    await settle();
+    battery.lvl = 14;
+    battery.changes.add(false);
+    await settle();
+    await settle();
+    battery.lvl = 12;
+    battery.changes.add(false);
+    await settle();
+    await settle();
+    expect(checkIns.created.map((c) => c.$1), [CheckInType.lowBattery]);
+    expect(checkIns.batteries, [14]);
+
+    // Charging re-arms it for the next time.
+    battery.charging = true;
+    battery.changes.add(true);
+    await settle();
+    await settle();
+    battery.charging = false;
+    battery.lvl = 10;
+    battery.changes.add(false);
+    await settle();
+    await settle();
+    expect(checkIns.created.map((c) => c.$1), [CheckInType.lowBattery, CheckInType.lowBattery]);
+  });
+
+  test('no low-battery alert while not sharing', () async {
+    battery.lvl = 10;
+    battery.changes.add(false);
+    await settle();
+    await settle();
+    expect(checkIns.created, isEmpty);
+  });
+
+  test('GPS turned off is announced once, and again after it comes back', () async {
+    space.add(active);
+    await settle();
+    await tracker.handleSample(at(0, 0));
+    positions.availability.add(false);
+    await settle();
+    positions.controller.addError(const LocationUnavailableException('off'));
+    await settle();
+    await settle();
+    expect(checkIns.created.map((c) => c.$1), [CheckInType.locationOff]);
+
+    positions.availability.add(true);
+    await settle();
+    expect(positions.requested.length, 2, reason: 'GPS stream restarted');
+    positions.availability.add(false);
+    await settle();
+    await settle();
+    expect(checkIns.created.map((c) => c.$1), [CheckInType.locationOff, CheckInType.locationOff]);
+  });
+
+  test('ordinary GPS errors are not announced', () async {
+    space.add(active);
+    await settle();
+    positions.controller.addError(TimeoutException('slow fix'));
+    await settle();
+    await settle();
+    expect(checkIns.created, isEmpty);
   });
 }

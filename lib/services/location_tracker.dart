@@ -1,8 +1,10 @@
 import 'dart:async';
 
+import '../domain/entities/check_in.dart';
 import '../domain/entities/location_sample.dart';
 import '../domain/entities/space.dart';
 import '../domain/logic/location_throttle.dart';
+import '../domain/logic/low_battery_monitor.dart';
 import '../domain/logic/power_profile.dart';
 import '../domain/repositories/check_in_repository.dart';
 import '../domain/repositories/location_repository.dart';
@@ -93,9 +95,11 @@ class LocationTracker {
     this.maxGeofenceAccuracy = 200,
     LocationThrottle? throttle,
     StationaryDetector? stationary,
+    LowBatteryMonitor? lowBattery,
   }) : _spaceStream = space,
        _throttle = throttle ?? LocationThrottle(),
-       _stationary = stationary ?? StationaryDetector();
+       _stationary = stationary ?? StationaryDetector(),
+       _lowBattery = lowBattery ?? LowBatteryMonitor();
 
   final String uid;
   final Stream<Space?> _spaceStream;
@@ -107,6 +111,7 @@ class LocationTracker {
   final GeofenceService _geofences;
   final LocationThrottle _throttle;
   final StationaryDetector _stationary;
+  final LowBatteryMonitor _lowBattery;
   final void Function(TrackerStatus status)? onStatus;
   final Duration batteryPollInterval;
 
@@ -117,6 +122,7 @@ class LocationTracker {
   StreamSubscription<LocationSample>? _positionSub;
   StreamSubscription<dynamic>? _placesSub;
   StreamSubscription<bool>? _chargingSub;
+  StreamSubscription<bool>? _availabilitySub;
   Timer? _batteryTimer;
   Timer? _heartbeatTimer;
 
@@ -130,6 +136,8 @@ class LocationTracker {
   int _skipped = 0;
   DateTime? _lastWriteAt;
   WriteReason? _lastReason;
+  LocationSample? _lastSample;
+  bool _locationOffReported = false;
   Future<void> _queue = Future.value();
 
   PowerProfile? get profile => _profile;
@@ -139,12 +147,14 @@ class LocationTracker {
     await _refreshBattery();
     _chargingSub = _battery.chargingChanges().listen((_) => _refreshBattery());
     _batteryTimer = Timer.periodic(batteryPollInterval, (_) => _refreshBattery());
+    _availabilitySub = _positions.availabilityChanges().listen(_onAvailability);
     _spaceSub = _spaceStream.listen(_onSpace);
   }
 
   Future<void> stop() async {
     await _spaceSub?.cancel();
     await _chargingSub?.cancel();
+    await _availabilitySub?.cancel();
     _batteryTimer?.cancel();
     await _stopTracking();
     await _queue;
@@ -164,6 +174,7 @@ class LocationTracker {
     await _geofences.bind(uid: uid, spaceId: space.id);
     _placesSub = _places.watchPlaces(space.id).listen(_geofences.updatePlaces);
     _applyProfile(_selectProfile(), force: true);
+    _checkLowBattery();
   }
 
   Future<void> _stopTracking() async {
@@ -189,8 +200,56 @@ class LocationTracker {
     _batteryLevel = await _battery.level();
     _isCharging = await _battery.isCharging();
     _powerSave = await _battery.isPowerSaveMode();
-    if (_spaceId != null) _applyProfile(_selectProfile());
+    if (_spaceId != null) {
+      _applyProfile(_selectProfile());
+      _checkLowBattery();
+    }
     _emitStatus();
+  }
+
+  // --------------------------------------------------------------- alerts
+
+  /// Only evaluated while sharing, so an alert can't be swallowed while
+  /// there's no space to post it to.
+  void _checkLowBattery() {
+    if (_lowBattery.update(level: _batteryLevel, isCharging: _isCharging)) {
+      _enqueue(() => _announce(CheckInType.lowBattery));
+    }
+  }
+
+  void _onAvailability(bool available) {
+    if (available) {
+      _locationOffReported = false;
+      // The old GPS stream may have closed with the error; start a new one.
+      if (_spaceId != null) _applyProfile(_selectProfile(), force: true);
+    } else {
+      _onLocationUnavailable();
+    }
+  }
+
+  void _onLocationUnavailable() {
+    if (_locationOffReported || _spaceId == null) return;
+    _locationOffReported = true;
+    _enqueue(() => _announce(CheckInType.locationOff));
+  }
+
+  /// Posts an automatic check-in with the last known position.
+  Future<void> _announce(CheckInType type) async {
+    final spaceId = _spaceId;
+    if (spaceId == null) return;
+    final last = _lastSample;
+    try {
+      await _checkIns.create(
+        spaceId: spaceId,
+        uid: uid,
+        type: type,
+        lat: last?.lat,
+        lng: last?.lng,
+        batteryLevel: _batteryLevel,
+      );
+    } on Object {
+      // Offline writes are queued by Firestore; anything else is non-fatal.
+    }
   }
 
   /// Re-subscribes the GPS stream only when the profile actually changes:
@@ -203,7 +262,11 @@ class LocationTracker {
         .watch(next)
         .listen(
           (s) => _enqueue(() => _onSample(s)),
-          onError: (Object _) {}, // permission revoked / GPS off: keep heartbeat alive
+          onError: (Object e) {
+            // Keep the heartbeat alive either way; tell the partner only
+            // when GPS is off or permission is gone.
+            if (e is LocationUnavailableException) _onLocationUnavailable();
+          },
         );
     _heartbeatTimer?.cancel();
     _heartbeatTimer = Timer.periodic(next.heartbeat, (_) => _enqueue(_heartbeat));
@@ -243,6 +306,8 @@ class LocationTracker {
       batteryLevel: _batteryLevel,
       isCharging: _isCharging,
     );
+    _lastSample = sample;
+    _locationOffReported = false;
 
     final decision = _throttle.evaluate(sample, profile);
     if (decision.shouldWrite) {

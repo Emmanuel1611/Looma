@@ -9,8 +9,22 @@ import '../domain/logic/power_profile.dart';
 
 /// Abstraction over the GPS so the tracker can be unit tested.
 abstract interface class PositionSource {
+  /// Fixes for [profile]. Emits [LocationUnavailableException] as an error
+  /// when GPS is off or location permission is gone.
   Stream<LocationSample> watch(PowerProfile profile);
   Future<LocationSample?> current(PowerProfile profile);
+
+  /// Emits false when the phone's location services are turned off and
+  /// true when they come back.
+  Stream<bool> availabilityChanges();
+}
+
+/// GPS is switched off or Looma lost location permission.
+class LocationUnavailableException implements Exception {
+  const LocationUnavailableException(this.reason);
+  final String reason;
+  @override
+  String toString() => 'LocationUnavailableException: $reason';
 }
 
 /// Abstraction over the battery so the tracker can be unit tested.
@@ -69,7 +83,23 @@ class GeolocatorPositionSource implements PositionSource {
 
   @override
   Stream<LocationSample> watch(PowerProfile profile) =>
-      Geolocator.getPositionStream(locationSettings: _settings(profile)).map(_toSample);
+      Geolocator.getPositionStream(locationSettings: _settings(profile))
+          .map(_toSample)
+          .handleError((Object e) {
+            if (e is LocationServiceDisabledException) {
+              throw const LocationUnavailableException('location services off');
+            }
+            if (e is PermissionDeniedException) {
+              throw const LocationUnavailableException('permission denied');
+            }
+            // Anything else (timeouts, transient errors) is swallowed.
+          });
+
+  @override
+  Stream<bool> availabilityChanges() {
+    if (kIsWeb) return const Stream.empty();
+    return Geolocator.getServiceStatusStream().map((s) => s == ServiceStatus.enabled).distinct();
+  }
 
   @override
   Future<LocationSample?> current(PowerProfile profile) async {

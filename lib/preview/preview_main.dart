@@ -1,7 +1,7 @@
 // Design preview: renders each screen with sample data and no Firebase.
 //
 //   flutter run -d chrome -t lib/preview/preview_main.dart
-//   then open ?screen=signin|pairing|map|checkins|places|permissions|history|sos
+//   then open ?screen=signin|pairing|map|checkins|places|permissions|history|sos|trip
 //
 // Used to produce the screenshots in docs/screenshots. Not part of the app.
 import 'dart:math' as math;
@@ -15,6 +15,7 @@ import '../domain/entities/check_in.dart';
 import '../domain/entities/location_sample.dart';
 import '../domain/entities/saved_place.dart';
 import '../domain/entities/space.dart';
+import '../domain/entities/trip.dart';
 import '../domain/logic/power_profile.dart';
 import '../domain/repositories/check_in_repository.dart';
 import '../domain/repositories/location_repository.dart';
@@ -183,6 +184,23 @@ void main() {
         placesProvider.overrideWith((_) => Stream.value(const [gym, home, work])),
         liveLocationsProvider.overrideWith((_) => Stream.value(live)),
         checkInsProvider.overrideWith((_) => Stream.value(checkIns)),
+        tripsProvider.overrideWith(
+          (_) => Stream.value([
+            if (screen == 'trip')
+              Trip(
+                uid: 'partner',
+                destName: 'Home',
+                destPlaceId: 'home',
+                destLat: home.lat,
+                destLng: home.lng,
+                arriveRadius: 150,
+                status: TripStatus.active,
+                startedAt: now.subtract(const Duration(minutes: 9)),
+                etaAt: now.add(const Duration(minutes: 14)),
+                remainingMeters: 4300,
+              ),
+          ]),
+        ),
         trackerStatusProvider.overrideWith(
           (_) => Stream.value(
             TrackerStatus(

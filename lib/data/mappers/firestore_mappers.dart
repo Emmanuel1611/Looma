@@ -5,6 +5,7 @@ import '../../domain/entities/check_in.dart';
 import '../../domain/entities/location_sample.dart';
 import '../../domain/entities/saved_place.dart';
 import '../../domain/entities/space.dart';
+import '../../domain/entities/trip.dart';
 
 typedef Json = Map<String, dynamic>;
 
@@ -91,5 +92,23 @@ CheckIn checkInFromDoc(DocumentSnapshot<Json> doc) {
     createdAt: _date(d['createdAt']) ?? DateTime.now(),
     acknowledgedAt: _date(d['acknowledgedAt']),
     acknowledgedBy: d['acknowledgedBy'] as String?,
+  );
+}
+
+Trip tripFromDoc(DocumentSnapshot<Json> doc) {
+  final d = doc.data()!;
+  return Trip(
+    uid: doc.id,
+    destName: d['destName'] as String? ?? '',
+    destLat: _double(d['destLat'])!,
+    destLng: _double(d['destLng'])!,
+    arriveRadius: _double(d['arriveRadius']) ?? 150,
+    status: TripStatus.values.asNameMap()[d['status']] ?? TripStatus.cancelled,
+    destPlaceId: d['destPlaceId'] as String?,
+    startedAt: _date(d['startedAt']),
+    etaAt: _date(d['etaAt']),
+    remainingMeters: _double(d['remainingMeters']),
+    updatedAt: _date(d['updatedAt']),
+    endedAt: _date(d['endedAt']),
   );
 }

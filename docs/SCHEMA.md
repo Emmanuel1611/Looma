@@ -7,6 +7,7 @@ spaces/{spaceId}
   liveLocations/{uid}
   locationHistory/{pointId}
   checkIns/{checkInId}
+  trips/{uid}
 inviteCodes/{code}
 ```
 
@@ -66,9 +67,25 @@ Composite index: `uid ASC, recordedAt DESC`. `lat` and `lng` are excluded from i
 | field | type | notes |
 |---|---|---|
 | uid | string | author |
-| type | `manual` \| `arrival` \| `departure` \| `request` \| `sos` \| `lowBattery` \| `sharingStopped` \| `locationOff` | arrival and departure come from geofences; request asks the partner to check in; `sos` is the emergency button; `lowBattery` (under 15%, once per discharge) and `locationOff` (GPS off or permission revoked) are written by the background tracker; `sharingStopped` is written when the user turns sharing off |
+| type | `manual` \| `arrival` \| `departure` \| `request` \| `sos` \| `lowBattery` \| `sharingStopped` \| `locationOff` | arrival and departure come from geofences; request asks the partner to check in; `sos` is the emergency button; `lowBattery` (under 15%, once per discharge) and `locationOff` (GPS off or permission revoked) are written by the background tracker; `sharingStopped` is written when the user turns sharing off; `tripStarted` / `tripArrived` belong to shared trips |
 | message | string? | ≤ 280 chars |
 | placeId / placeName | string? | set for geofence events, or when a manual check-in happens inside a place |
 | lat / lng / batteryLevel | number? | |
 | createdAt | timestamp | server time |
 | acknowledgedAt / acknowledgedBy | timestamp? / string? | set once, by the partner only |
+
+## `spaces/{id}/trips/{uid}`: shared trip ("heading to X")
+
+There is one doc per member. Starting a trip overwrites the previous one. Only the owner writes it; both members read it.
+
+| field | type | notes |
+|---|---|---|
+| destName | string | 1–60 chars, a saved place name or the partner's name |
+| destLat / destLng | number | fixed when the trip starts |
+| arriveRadius | number | 50–5000 m; the place's radius, or 150 m |
+| destPlaceId | string? | set when heading to a saved place |
+| status | `active` \| `arrived` \| `cancelled` | the background tracker sets `arrived`, or `cancelled` after 12 h |
+| startedAt / updatedAt | timestamp | server time |
+| etaAt | timestamp? | estimated arrival, updated at most every 2 min (sooner if it shifts by 3+ min) |
+| remainingMeters | number? | straight-line distance × 1.3 |
+| endedAt | timestamp? | server time when it ended |

@@ -10,6 +10,7 @@ import '../home/sharing_controller.dart';
 import '../onboarding/permissions_screen.dart';
 import '../places/add_place_dialog.dart';
 import '../providers.dart';
+import '../trips/trip_ui.dart';
 import '../widgets/async_view.dart';
 
 /// Live map of both partners plus the couple's geofences.
@@ -176,25 +177,30 @@ class _LiveMapScreenState extends ConsumerState<LiveMapScreen> {
             ),
           ],
         ),
-        if (sharing != null && !sharing.running)
-          Positioned(
-            top: 12,
-            left: 12,
-            right: 12,
-            child: Card(
-              child: ListTile(
-                leading: const Icon(Icons.location_off),
-                title: const Text('You are not sharing your location'),
-                subtitle: const Text('Your partner can\'t see you or get arrival alerts.'),
-                trailing: FilledButton(
-                  onPressed: () =>
-                      Navigator.of(context)
+        Positioned(
+          top: 12,
+          left: 12,
+          right: 12,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (sharing != null && !sharing.running)
+                Card(
+                  child: ListTile(
+                    leading: const Icon(Icons.location_off),
+                    title: const Text('You are not sharing your location'),
+                    subtitle: const Text('Your partner can\'t see you or get arrival alerts.'),
+                    trailing: FilledButton(
+                      onPressed: () => Navigator.of(context)
                           .push(MaterialPageRoute<void>(builder: (_) => const PermissionsScreen())),
-                  child: const Text('Start'),
+                      child: const Text('Start'),
+                    ),
+                  ),
                 ),
-              ),
-            ),
+              const TripBanners(),
+            ],
           ),
+        ),
         Positioned(
           left: 12,
           right: 12,
@@ -206,6 +212,7 @@ class _LiveMapScreenState extends ConsumerState<LiveMapScreen> {
             statusText: status?.active == true ? status!.describe() : null,
             onFocusPartner: () => _focus(partnerLoc),
             onFocusMe: () => _focus(myLoc),
+            onShareTrip: () => startTripFlow(context, ref),
             onHistory: () =>
                 Navigator.of(context)
                     .push(MaterialPageRoute<void>(builder: (_) => const HistoryScreen())),
@@ -225,6 +232,7 @@ class _PartnerCard extends StatelessWidget {
     required this.onFocusPartner,
     required this.onFocusMe,
     required this.onHistory,
+    required this.onShareTrip,
   });
 
   final String name;
@@ -234,6 +242,7 @@ class _PartnerCard extends StatelessWidget {
   final VoidCallback onFocusPartner;
   final VoidCallback onFocusMe;
   final VoidCallback onHistory;
+  final VoidCallback onShareTrip;
 
   @override
   Widget build(BuildContext context) {
@@ -244,7 +253,7 @@ class _PartnerCard extends StatelessWidget {
     return Card(
       elevation: 4,
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 12, 8, 12),
+        padding: const EdgeInsets.fromLTRB(12, 12, 6, 12),
         child: Row(
           children: [
             Avatar(name: name, radius: 22),
@@ -282,8 +291,24 @@ class _PartnerCard extends StatelessWidget {
                 ],
               ),
             ),
-            IconButton(tooltip: 'History', icon: const Icon(Icons.history), onPressed: onHistory),
-            IconButton(tooltip: 'Me', icon: const Icon(Icons.my_location), onPressed: onFocusMe),
+            IconButton(
+              tooltip: 'Share a trip',
+              visualDensity: VisualDensity.compact,
+              icon: const Icon(Icons.directions),
+              onPressed: onShareTrip,
+            ),
+            IconButton(
+              tooltip: 'History',
+              visualDensity: VisualDensity.compact,
+              icon: const Icon(Icons.history),
+              onPressed: onHistory,
+            ),
+            IconButton(
+              tooltip: 'Me',
+              visualDensity: VisualDensity.compact,
+              icon: const Icon(Icons.my_location),
+              onPressed: onFocusMe,
+            ),
             IconButton.filledTonal(
               tooltip: 'Find $name',
               icon: const Icon(Icons.person_pin_circle),

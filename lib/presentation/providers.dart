@@ -9,17 +9,20 @@ import '../data/repositories/firestore_check_in_repository.dart';
 import '../data/repositories/firestore_location_repository.dart';
 import '../data/repositories/firestore_place_repository.dart';
 import '../data/repositories/firestore_space_repository.dart';
+import '../data/repositories/firestore_trip_repository.dart';
 import '../data/repositories/firestore_user_repository.dart';
 import '../domain/entities/app_user.dart';
 import '../domain/entities/check_in.dart';
 import '../domain/entities/location_sample.dart';
 import '../domain/entities/saved_place.dart';
 import '../domain/entities/space.dart';
+import '../domain/entities/trip.dart';
 import '../domain/repositories/auth_repository.dart';
 import '../domain/repositories/check_in_repository.dart';
 import '../domain/repositories/location_repository.dart';
 import '../domain/repositories/place_repository.dart';
 import '../domain/repositories/space_repository.dart';
+import '../domain/repositories/trip_repository.dart';
 import '../domain/repositories/user_repository.dart';
 import '../services/background_location_service.dart';
 import '../services/location_tracker.dart';
@@ -60,6 +63,10 @@ final locationRepositoryProvider = Provider<LocationRepository>(
 );
 final checkInRepositoryProvider = Provider<CheckInRepository>(
   (ref) => FirestoreCheckInRepository(ref.watch(firestoreProvider)),
+);
+
+final tripRepositoryProvider = Provider<TripRepository>(
+  (ref) => FirestoreTripRepository(ref.watch(firestoreProvider)),
 );
 
 // ----------------------------------------------------------------- state
@@ -111,6 +118,13 @@ final checkInsProvider = StreamProvider<List<CheckIn>>((ref) {
   final id = _activeSpaceId(ref);
   if (id == null) return Stream.value(const []);
   return ref.watch(checkInRepositoryProvider).watchCheckIns(id);
+});
+
+/// Both members' trip docs (active or finished).
+final tripsProvider = StreamProvider<List<Trip>>((ref) {
+  final id = _activeSpaceId(ref);
+  if (id == null) return Stream.value(const []);
+  return ref.watch(tripRepositoryProvider).watchTrips(id);
 });
 
 final trackerStatusProvider = StreamProvider<TrackerStatus?>(

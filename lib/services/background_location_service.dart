@@ -12,6 +12,7 @@ import '../data/repositories/firestore_check_in_repository.dart';
 import '../data/repositories/firestore_location_repository.dart';
 import '../data/repositories/firestore_place_repository.dart';
 import '../data/repositories/firestore_space_repository.dart';
+import '../data/repositories/firestore_trip_repository.dart';
 import '../data/repositories/firestore_user_repository.dart';
 import '../domain/entities/check_in.dart';
 import '../domain/entities/location_sample.dart';
@@ -134,6 +135,7 @@ Future<void> backgroundEntryPoint(ServiceInstance service) async {
     positions: const GeolocatorPositionSource(),
     battery: BatteryPlusSource(),
     geofences: GeofenceService(SharedPrefsGeofenceStore()),
+    trips: FirestoreTripRepository(db),
     onStatus: (s) {
       lastStatus = s;
       service.invoke(BackgroundLocationService._statusEvent, s.toMap());

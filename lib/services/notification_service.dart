@@ -196,6 +196,14 @@ class NotificationService {
         '$partnerName stopped sharing location',
         'Turned off from the app$battery',
       ),
+      CheckInType.tripStarted => (
+        '$partnerName is heading to ${c.placeName ?? 'you'}',
+        '${c.message ?? 'Trip shared'}$battery',
+      ),
+      CheckInType.tripArrived =>
+        c.placeName == null
+            ? ('$partnerName has arrived', 'Shared trip finished$battery')
+            : ('$partnerName arrived at ${c.placeName}', 'Shared trip finished$battery'),
       CheckInType.locationOff => (
         "$partnerName's location is off",
         'GPS was turned off or permission removed$battery',

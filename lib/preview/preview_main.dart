@@ -272,7 +272,7 @@ class _SampleHistory implements LocationRepository {
     int limit = 3000,
   }) async {
     final pts = <LocationSample>[];
-    void leg(SavedPlace a, SavedPlace b, DateTime start, int minutes) {
+    void leg(SavedPlace a, SavedPlace b, DateTime start, int minutes, {int? fastAt}) {
       for (var i = 0; i <= minutes; i++) {
         final f = i / minutes;
         // A gentle curve so the route doesn't look like a ruler.
@@ -282,6 +282,7 @@ class _SampleHistory implements LocationRepository {
             lat: a.lat + (b.lat - a.lat) * f + bend,
             lng: a.lng + (b.lng - a.lng) * f - bend,
             recordedAt: start.add(Duration(minutes: i)),
+            speed: i == fastAt ? 24 : null,
           ),
         );
       }
@@ -290,7 +291,7 @@ class _SampleHistory implements LocationRepository {
     DateTime at(int h, int m) => from.add(Duration(hours: h, minutes: m));
     pts.add(LocationSample(lat: home.lat, lng: home.lng, recordedAt: at(0, 5)));
     leg(home, gym, at(6, 40), 12);
-    leg(gym, work, at(8, 5), 15);
+    leg(gym, work, at(8, 5), 3, fastAt: 2); // a quick drive, briefly at 86 km/h
     leg(work, home, at(17, 30), 18);
     return pts.where((p) => p.recordedAt.isBefore(DateTime.now())).toList();
   }

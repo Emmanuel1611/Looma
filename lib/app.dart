@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'domain/entities/space.dart';
 import 'presentation/auth/sign_in_screen.dart';
 import 'presentation/home/home_screen.dart';
+import 'presentation/lock/app_lock.dart';
 import 'presentation/pairing/pairing_screen.dart';
 import 'presentation/providers.dart';
 import 'presentation/widgets/async_view.dart';
@@ -31,7 +32,7 @@ class LoomaApp extends StatelessWidget {
       debugShowCheckedModeBanner: false,
       theme: loomaTheme(Brightness.light),
       darkTheme: loomaTheme(Brightness.dark),
-      home: const _Gate(),
+      home: const AppLockGate(child: _Gate()),
     );
   }
 }

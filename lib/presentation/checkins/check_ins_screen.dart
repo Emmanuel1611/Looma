@@ -99,6 +99,8 @@ class CheckInsScreen extends ConsumerWidget {
     CheckInType.locationOff => Icons.gps_off,
     CheckInType.tripStarted => Icons.directions,
     CheckInType.tripArrived => Icons.flag,
+    CheckInType.sharingPaused => Icons.pause_circle_outline,
+    CheckInType.sharingResumed => Icons.play_circle_outline,
   };
 
   Future<void> _checkIn(BuildContext context, WidgetRef ref) async {

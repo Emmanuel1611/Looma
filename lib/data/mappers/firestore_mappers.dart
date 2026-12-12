@@ -4,6 +4,7 @@ import '../../domain/entities/app_user.dart';
 import '../../domain/entities/check_in.dart';
 import '../../domain/entities/location_sample.dart';
 import '../../domain/entities/saved_place.dart';
+import '../../domain/entities/sharing_pause.dart';
 import '../../domain/entities/space.dart';
 import '../../domain/entities/trip.dart';
 
@@ -111,4 +112,9 @@ Trip tripFromDoc(DocumentSnapshot<Json> doc) {
     updatedAt: _date(d['updatedAt']),
     endedAt: _date(d['endedAt']),
   );
+}
+
+SharingPause pauseFromDoc(DocumentSnapshot<Json> doc) {
+  final d = doc.data()!;
+  return SharingPause(uid: doc.id, pausedAt: _date(d['pausedAt']), until: _date(d['until']));
 }

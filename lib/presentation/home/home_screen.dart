@@ -14,6 +14,7 @@ import '../onboarding/permissions_screen.dart';
 import '../places/places_screen.dart';
 import '../providers.dart';
 import '../sos/sos_button.dart';
+import 'pause_sheet.dart';
 import 'sharing_controller.dart';
 
 class HomeScreen extends ConsumerStatefulWidget {
@@ -100,6 +101,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with WidgetsBindingObse
     final partner = ref.watch(partnerProvider).value;
     final sharing = ref.watch(sharingControllerProvider);
     final running = sharing.value?.running ?? false;
+    final paused = running && myActivePause(ref) != null;
 
     return Scaffold(
       appBar: AppBar(
@@ -107,16 +109,35 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with WidgetsBindingObse
         actions: [
           const SosButton(),
           IconButton(
-            tooltip: running ? 'Pause sharing' : 'Start sharing',
-            icon: Icon(running ? Icons.location_on : Icons.location_off),
-            color: running ? Colors.green : null,
+            tooltip: paused
+                ? 'Resume sharing'
+                : running
+                ? 'Pause or stop sharing'
+                : 'Start sharing',
+            icon: Icon(
+              paused
+                  ? Icons.pause_circle
+                  : running
+                  ? Icons.location_on
+                  : Icons.location_off,
+            ),
+            color: paused
+                ? Colors.orange
+                : running
+                ? Colors.green
+                : null,
             onPressed: sharing.isLoading
                 ? null
-                : () => running
-                      ? ref.read(sharingControllerProvider.notifier).stop()
-                      : Navigator.of(
-                          context,
-                        ).push(MaterialPageRoute<void>(builder: (_) => const PermissionsScreen())),
+                : () {
+                    if (paused) {
+                      resumeSharing(ref);
+                    } else if (running) {
+                      showSharingSheet(context, ref);
+                    } else {
+                      Navigator.of(context)
+                          .push(MaterialPageRoute<void>(builder: (_) => const PermissionsScreen()));
+                    }
+                  },
           ),
           PopupMenuButton<String>(
             onSelected: (v) async {

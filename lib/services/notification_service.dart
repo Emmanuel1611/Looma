@@ -204,6 +204,14 @@ class NotificationService {
         c.placeName == null
             ? ('$partnerName has arrived', 'Shared trip finished$battery')
             : ('$partnerName arrived at ${c.placeName}', 'Shared trip finished$battery'),
+      CheckInType.sharingPaused => (
+        '$partnerName paused location sharing',
+        '${c.message ?? 'Paused'}$battery',
+      ),
+      CheckInType.sharingResumed => (
+        '$partnerName is sharing location again',
+        '${c.message ?? 'Resumed'}$battery',
+      ),
       CheckInType.locationOff => (
         "$partnerName's location is off",
         'GPS was turned off or permission removed$battery',

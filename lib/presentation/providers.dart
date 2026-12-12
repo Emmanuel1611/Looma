@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../data/repositories/firebase_auth_repository.dart';
 import '../data/repositories/firestore_check_in_repository.dart';
 import '../data/repositories/firestore_location_repository.dart';
+import '../data/repositories/firestore_pause_repository.dart';
 import '../data/repositories/firestore_place_repository.dart';
 import '../data/repositories/firestore_space_repository.dart';
 import '../data/repositories/firestore_trip_repository.dart';
@@ -15,11 +16,13 @@ import '../domain/entities/app_user.dart';
 import '../domain/entities/check_in.dart';
 import '../domain/entities/location_sample.dart';
 import '../domain/entities/saved_place.dart';
+import '../domain/entities/sharing_pause.dart';
 import '../domain/entities/space.dart';
 import '../domain/entities/trip.dart';
 import '../domain/repositories/auth_repository.dart';
 import '../domain/repositories/check_in_repository.dart';
 import '../domain/repositories/location_repository.dart';
+import '../domain/repositories/pause_repository.dart';
 import '../domain/repositories/place_repository.dart';
 import '../domain/repositories/space_repository.dart';
 import '../domain/repositories/trip_repository.dart';
@@ -67,6 +70,10 @@ final checkInRepositoryProvider = Provider<CheckInRepository>(
 
 final tripRepositoryProvider = Provider<TripRepository>(
   (ref) => FirestoreTripRepository(ref.watch(firestoreProvider)),
+);
+
+final pauseRepositoryProvider = Provider<PauseRepository>(
+  (ref) => FirestorePauseRepository(ref.watch(firestoreProvider)),
 );
 
 // ----------------------------------------------------------------- state
@@ -125,6 +132,13 @@ final tripsProvider = StreamProvider<List<Trip>>((ref) {
   final id = _activeSpaceId(ref);
   if (id == null) return Stream.value(const []);
   return ref.watch(tripRepositoryProvider).watchTrips(id);
+});
+
+/// Both members' pauses. A doc whose time has run out is ignored by the UI.
+final pausesProvider = StreamProvider<List<SharingPause>>((ref) {
+  final id = _activeSpaceId(ref);
+  if (id == null) return Stream.value(const []);
+  return ref.watch(pauseRepositoryProvider).watchPauses(id);
 });
 
 final trackerStatusProvider = StreamProvider<TrackerStatus?>(

@@ -28,6 +28,12 @@ enum CheckInType {
 
   /// Automatic: the shared trip reached its destination.
   tripArrived,
+
+  /// User paused sharing for a while; the message says for how long.
+  sharingPaused,
+
+  /// Sharing came back after a pause (by hand or when the time ran out).
+  sharingResumed,
 }
 
 /// An accountability ping. Stored at `spaces/{id}/checkIns/{checkInId}`.

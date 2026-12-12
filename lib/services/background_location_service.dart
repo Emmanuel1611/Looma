@@ -10,6 +10,7 @@ import 'package:flutter_background_service/flutter_background_service.dart';
 import '../core/stream_utils.dart';
 import '../data/repositories/firestore_check_in_repository.dart';
 import '../data/repositories/firestore_location_repository.dart';
+import '../data/repositories/firestore_pause_repository.dart';
 import '../data/repositories/firestore_place_repository.dart';
 import '../data/repositories/firestore_space_repository.dart';
 import '../data/repositories/firestore_trip_repository.dart';
@@ -136,6 +137,7 @@ Future<void> backgroundEntryPoint(ServiceInstance service) async {
     battery: BatteryPlusSource(),
     geofences: GeofenceService(SharedPrefsGeofenceStore()),
     trips: FirestoreTripRepository(db),
+    pauses: FirestorePauseRepository(db),
     onStatus: (s) {
       lastStatus = s;
       service.invoke(BackgroundLocationService._statusEvent, s.toMap());
@@ -159,7 +161,8 @@ Future<void> backgroundEntryPoint(ServiceInstance service) async {
       })
       .listen((pair) async {
         final (s, checkIn) = pair;
-        if (checkIn.type == CheckInType.sharingStopped) {
+        if (checkIn.type == CheckInType.sharingStopped ||
+            checkIn.type == CheckInType.sharingPaused) {
           quiet.noteExplicitStop(checkIn.createdAt ?? DateTime.now());
         }
         final partnerId = s.partnerOf(uid);

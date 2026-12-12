@@ -1,7 +1,7 @@
 // Design preview: renders each screen with sample data and no Firebase.
 //
 //   flutter run -d chrome -t lib/preview/preview_main.dart
-//   then open ?screen=signin|pairing|map|checkins|places|permissions|history|sos|trip
+//   then open ?screen=signin|pairing|map|checkins|places|permissions|history|sos|trip|pause
 //
 // Used to produce the screenshots in docs/screenshots. Not part of the app.
 import 'dart:math' as math;
@@ -14,6 +14,7 @@ import '../domain/entities/app_user.dart';
 import '../domain/entities/check_in.dart';
 import '../domain/entities/location_sample.dart';
 import '../domain/entities/saved_place.dart';
+import '../domain/entities/sharing_pause.dart';
 import '../domain/entities/space.dart';
 import '../domain/entities/trip.dart';
 import '../domain/logic/power_profile.dart';
@@ -184,6 +185,12 @@ void main() {
         placesProvider.overrideWith((_) => Stream.value(const [gym, home, work])),
         liveLocationsProvider.overrideWith((_) => Stream.value(live)),
         checkInsProvider.overrideWith((_) => Stream.value(checkIns)),
+        pausesProvider.overrideWith(
+          (_) => Stream.value([
+            if (screen == 'pause')
+              SharingPause(uid: 'partner', until: now.add(const Duration(minutes: 45))),
+          ]),
+        ),
         tripsProvider.overrideWith(
           (_) => Stream.value([
             if (screen == 'trip')

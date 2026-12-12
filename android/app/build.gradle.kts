@@ -9,7 +9,9 @@ plugins {
 
 android {
     namespace = "com.looma.looma"
-    compileSdk = flutter.compileSdkVersion
+    // flutter_local_notifications, permission_handler and androidx.core 1.19
+    // require compiling against API 37 (targetSdk is unaffected).
+    compileSdk = maxOf(37, flutter.compileSdkVersion)
     ndkVersion = flutter.ndkVersion
 
     compileOptions {

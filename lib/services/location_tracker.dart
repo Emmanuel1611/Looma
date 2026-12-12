@@ -2,6 +2,7 @@ import 'dart:async';
 
 import '../domain/entities/check_in.dart';
 import '../domain/entities/location_sample.dart';
+import '../domain/entities/sharing_pause.dart';
 import '../domain/entities/space.dart';
 import '../domain/entities/trip.dart';
 import '../domain/logic/location_throttle.dart';
@@ -10,6 +11,7 @@ import '../domain/logic/power_profile.dart';
 import '../domain/logic/trip_progress.dart';
 import '../domain/repositories/check_in_repository.dart';
 import '../domain/repositories/location_repository.dart';
+import '../domain/repositories/pause_repository.dart';
 import '../domain/repositories/place_repository.dart';
 import '../domain/repositories/trip_repository.dart';
 import 'geofence_service.dart';
@@ -27,6 +29,7 @@ class TrackerStatus {
     this.lastWriteReason,
     this.writes = 0,
     this.skipped = 0,
+    this.paused = false,
   });
 
   final bool active;
@@ -38,6 +41,9 @@ class TrackerStatus {
   final int writes;
   final int skipped;
 
+  /// Sharing is paused by the user: nothing is written.
+  final bool paused;
+
   Map<String, Object?> toMap() => {
     'active': active,
     'profile': profile.name,
@@ -47,6 +53,7 @@ class TrackerStatus {
     'lastWriteReason': lastWriteReason?.name,
     'writes': writes,
     'skipped': skipped,
+    'paused': paused,
   };
 
   static TrackerStatus? fromMap(Map<String, dynamic>? m) {
@@ -61,10 +68,12 @@ class TrackerStatus {
       lastWriteReason: WriteReason.values.asNameMap()[m['lastWriteReason']],
       writes: m['writes'] as int? ?? 0,
       skipped: m['skipped'] as int? ?? 0,
+      paused: m['paused'] as bool? ?? false,
     );
   }
 
   String describe() {
+    if (paused) return 'Paused. Your partner sees that sharing is paused.';
     final battery = batteryLevel == null ? '' : ' · $batteryLevel%${isCharging ? ' ⚡' : ''}';
     final mode = switch (profile) {
       PowerProfile.high => 'Precise',
@@ -100,6 +109,7 @@ class LocationTracker {
     StationaryDetector? stationary,
     LowBatteryMonitor? lowBattery,
     this._trips,
+    this._pauses,
     TripProgressTracker? tripProgress,
   }) : _spaceStream = space,
        _tripProgress = tripProgress ?? TripProgressTracker(),
@@ -119,6 +129,7 @@ class LocationTracker {
   final StationaryDetector _stationary;
   final LowBatteryMonitor _lowBattery;
   final TripRepository? _trips;
+  final PauseRepository? _pauses;
   final TripProgressTracker _tripProgress;
   final void Function(TrackerStatus status)? onStatus;
   final Duration batteryPollInterval;
@@ -132,6 +143,9 @@ class LocationTracker {
   StreamSubscription<bool>? _chargingSub;
   StreamSubscription<bool>? _availabilitySub;
   StreamSubscription<Trip?>? _tripSub;
+  StreamSubscription<SharingPause?>? _pauseSub;
+  SharingPause? _pause;
+  Timer? _pauseTimer;
   Trip? _trip;
   Timer? _batteryTimer;
   Timer? _heartbeatTimer;
@@ -184,6 +198,7 @@ class LocationTracker {
     await _geofences.bind(uid: uid, spaceId: space.id);
     _placesSub = _places.watchPlaces(space.id).listen(_geofences.updatePlaces);
     _tripSub = _trips?.watchTrip(space.id, uid).listen(_onTrip, onError: (Object _) {});
+    _pauseSub = _pauses?.watchPause(space.id, uid).listen(_onPause, onError: (Object _) {});
     _applyProfile(_selectProfile(), force: true);
     _checkLowBattery();
   }
@@ -192,6 +207,10 @@ class LocationTracker {
     await _positionSub?.cancel();
     await _placesSub?.cancel();
     await _tripSub?.cancel();
+    await _pauseSub?.cancel();
+    _pauseTimer?.cancel();
+    _pauseSub = null;
+    _pause = null;
     _positionSub = null;
     _placesSub = null;
     _tripSub = null;
@@ -219,6 +238,57 @@ class LocationTracker {
       _checkLowBattery();
     }
     _emitStatus();
+  }
+
+  // ---------------------------------------------------------------- pause
+
+  /// Visible for tests.
+  bool isPausedAt(DateTime now) => _pause?.isActiveAt(now) ?? false;
+
+  void _onPause(SharingPause? p) {
+    final wasPaused = isPausedAt(DateTime.now());
+    _pause = p;
+    _pauseTimer?.cancel();
+    final until = p?.until;
+    if (p != null && until != null) {
+      final left = until.difference(DateTime.now());
+      if (left <= Duration.zero) {
+        _enqueue(_autoResume);
+      } else {
+        _pauseTimer = Timer(left, () => _enqueue(_autoResume));
+      }
+    }
+    if (wasPaused && p == null) _enqueue(_freshFix);
+    _emitStatus();
+  }
+
+  /// The pause ran out: clear it, tell the partner, share a position now.
+  Future<void> _autoResume() async {
+    final p = _pause;
+    final spaceId = _spaceId;
+    if (p == null || spaceId == null || p.isActiveAt(DateTime.now())) return;
+    _pause = null;
+    _emitStatus();
+    try {
+      await _pauses?.resume(spaceId: spaceId, uid: uid);
+      await _checkIns.create(
+        spaceId: spaceId,
+        uid: uid,
+        type: CheckInType.sharingResumed,
+        message: 'Pause ended',
+        batteryLevel: _batteryLevel,
+      );
+    } on Object {
+      // Offline: queued by Firestore.
+    }
+    await _freshFix();
+  }
+
+  Future<void> _freshFix() async {
+    final profile = _profile;
+    if (profile == null || _spaceId == null) return;
+    final s = await _positions.current(profile);
+    if (s != null) await _onSample(s);
   }
 
   // ---------------------------------------------------------------- trips
@@ -298,7 +368,8 @@ class LocationTracker {
   Future<void> _announce(CheckInType type) async {
     final spaceId = _spaceId;
     if (spaceId == null) return;
-    final last = _lastSample;
+    // Never reveal a position while sharing is paused.
+    final last = isPausedAt(DateTime.now()) ? null : _lastSample;
     try {
       await _checkIns.create(
         spaceId: spaceId,
@@ -356,6 +427,12 @@ class LocationTracker {
     final spaceId = _spaceId;
     final profile = _profile;
     if (spaceId == null || profile == null) return;
+    if (isPausedAt(DateTime.now())) {
+      // Paused: no live location, history, place alerts or trip updates.
+      _skipped++;
+      _emitStatus();
+      return;
+    }
 
     final sample = LocationSample(
       lat: raw.lat,
@@ -438,6 +515,7 @@ class LocationTracker {
     lastWriteReason: _lastReason,
     writes: _writes,
     skipped: _skipped,
+    paused: isPausedAt(DateTime.now()),
   );
 
   void _emitStatus() => onStatus?.call(status);

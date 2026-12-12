@@ -311,6 +311,24 @@ service cloud.firestore {
         allow delete: if memberId == uid() && isMemberOf(spaceId);
       }
 
+      // ----- open pause: "sharing paused until 6:30 PM" -----
+      match /pauses/{memberId} {
+        allow read: if isMemberOf(spaceId);
+
+        // At most 24 h ahead, or open-ended (until == null).
+        allow create, update: if memberId == uid()
+          && isActiveMemberOf(spaceId)
+          && incoming().keys().hasOnly(['pausedAt', 'until'])
+          && incoming().pausedAt == request.time
+          && (incoming().until == null
+              || (incoming().until is timestamp
+                  && incoming().until > request.time
+                  && incoming().until <= request.time + duration.value(24, 'h')));
+
+        // Resuming.
+        allow delete: if memberId == uid() && isMemberOf(spaceId);
+      }
+
       // ----- accountability check-ins -----
       match /checkIns/{checkInId} {
         allow read: if isMemberOf(spaceId);
@@ -322,7 +340,8 @@ service cloud.firestore {
           && incoming().uid == uid()
           && incoming().type in ['manual', 'arrival', 'departure', 'request',
                                  'sos', 'lowBattery', 'sharingStopped', 'locationOff',
-                                 'tripStarted', 'tripArrived']
+                                 'tripStarted', 'tripArrived',
+                                 'sharingPaused', 'sharingResumed']
           && (!('message' in incoming()) || incoming().message == null
               || (incoming().message is string && incoming().message.size() <= 280))
           && (!('lat' in incoming()) || incoming().lat == null || isLat(incoming().lat))

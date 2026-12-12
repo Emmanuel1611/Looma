@@ -4,11 +4,13 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:looma/domain/entities/check_in.dart';
 import 'package:looma/domain/entities/location_sample.dart';
 import 'package:looma/domain/entities/saved_place.dart';
+import 'package:looma/domain/entities/sharing_pause.dart';
 import 'package:looma/domain/entities/space.dart';
 import 'package:looma/domain/entities/trip.dart';
 import 'package:looma/domain/logic/power_profile.dart';
 import 'package:looma/domain/repositories/check_in_repository.dart';
 import 'package:looma/domain/repositories/location_repository.dart';
+import 'package:looma/domain/repositories/pause_repository.dart';
 import 'package:looma/domain/repositories/place_repository.dart';
 import 'package:looma/domain/repositories/trip_repository.dart';
 import 'package:looma/services/geofence_service.dart';
@@ -137,6 +139,22 @@ class FakeTrips implements TripRepository {
   }) async => finished.add(status);
 }
 
+class FakePauses implements PauseRepository {
+  final controller = StreamController<SharingPause?>.broadcast();
+  int resumed = 0;
+  @override
+  Stream<SharingPause?> watchPause(String spaceId, String uid) => controller.stream;
+  @override
+  Stream<List<SharingPause>> watchPauses(String spaceId) => const Stream.empty();
+  @override
+  Future<void> pause({required String spaceId, required String uid, DateTime? until}) async {}
+  @override
+  Future<void> resume({required String spaceId, required String uid}) async {
+    resumed++;
+    controller.add(null);
+  }
+}
+
 class FakePositions implements PositionSource {
   final requested = <PowerProfile>[];
   final controller = StreamController<LocationSample>.broadcast();
@@ -193,6 +211,7 @@ void main() {
   late FakePositions positions;
   late FakeBattery battery;
   late FakeTrips trips;
+  late FakePauses pauses;
   late StreamController<Space?> space;
   late LocationTracker tracker;
 
@@ -202,6 +221,7 @@ void main() {
     positions = FakePositions();
     battery = FakeBattery(80);
     trips = FakeTrips();
+    pauses = FakePauses();
     space = StreamController<Space?>();
     tracker = LocationTracker(
       uid: 'a',
@@ -213,6 +233,7 @@ void main() {
       battery: battery,
       geofences: GeofenceService(InMemoryGeofenceStore()),
       trips: trips,
+      pauses: pauses,
     );
     await tracker.start();
   });
@@ -355,5 +376,46 @@ void main() {
     expect(checkIns.created.where((c) => c.$1 == CheckInType.tripArrived).toList(), [
       (CheckInType.tripArrived, 'Home'),
     ]);
+  });
+
+  test('while paused nothing is written, and alerts carry no position', () async {
+    space.add(active);
+    await settle();
+    await tracker.handleSample(at(0, 0));
+    final before = locations.published.length;
+    pauses.controller.add(const SharingPause(uid: 'a'));
+    await settle();
+    expect(tracker.status.paused, isTrue);
+    for (var i = 1; i <= 20; i++) {
+      await tracker.handleSample(at(i * 200.0, i * 30));
+    }
+    expect(locations.published.length, before);
+    expect(checkIns.created, isEmpty, reason: 'no place alerts while paused');
+
+    battery.lvl = 10;
+    battery.changes.add(false);
+    await settle();
+    await settle();
+    expect(checkIns.created.map((c) => c.$1), [CheckInType.lowBattery]);
+
+    // Resumed by hand: writing starts again.
+    pauses.controller.add(null);
+    await settle();
+    await tracker.handleSample(at(5000, 900));
+    expect(locations.published.length, greaterThan(before));
+  });
+
+  test('a timed pause that has run out resumes on its own and tells the partner', () async {
+    space.add(active);
+    await settle();
+    pauses.controller.add(
+      SharingPause(uid: 'a', until: DateTime.now().subtract(const Duration(seconds: 1))),
+    );
+    await settle();
+    await settle();
+    await settle();
+    expect(pauses.resumed, 1);
+    expect(checkIns.created.map((c) => c.$1), [CheckInType.sharingResumed]);
+    expect(tracker.status.paused, isFalse);
   });
 }

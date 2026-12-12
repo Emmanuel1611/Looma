@@ -10,6 +10,7 @@ abstract final class FirestorePaths {
   static const locationHistory = 'locationHistory';
   static const checkIns = 'checkIns';
   static const trips = 'trips';
+  static const pauses = 'pauses';
 
   static String user(String uid) => '$users/$uid';
   static String space(String spaceId) => '$spaces/$spaceId';
@@ -20,4 +21,5 @@ abstract final class FirestorePaths {
   static String spaceHistory(String spaceId) => '$spaces/$spaceId/$locationHistory';
   static String spaceCheckIns(String spaceId) => '$spaces/$spaceId/$checkIns';
   static String spaceTrips(String spaceId) => '$spaces/$spaceId/$trips';
+  static String spacePauses(String spaceId) => '$spaces/$spaceId/$pauses';
 }

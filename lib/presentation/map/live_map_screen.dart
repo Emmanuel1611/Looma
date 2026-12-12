@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/geo.dart';
 import '../../domain/entities/location_sample.dart';
 import '../history/history_screen.dart';
+import '../home/pause_sheet.dart';
 import '../home/sharing_controller.dart';
 import '../onboarding/permissions_screen.dart';
 import '../places/add_place_dialog.dart';
@@ -63,6 +64,11 @@ class _LiveMapScreenState extends ConsumerState<LiveMapScreen> {
 
     final myLoc = live.where((l) => l.uid == uid).firstOrNull;
     final partnerLoc = live.where((l) => l.uid != uid).firstOrNull;
+    final partnerPause = ref
+        .watch(pausesProvider)
+        .value
+        ?.where((p) => p.uid != uid && p.isActiveAt(DateTime.now()))
+        .firstOrNull;
 
     if (!_centeredOnce && (partnerLoc ?? myLoc) != null) {
       _centeredOnce = true;
@@ -197,6 +203,7 @@ class _LiveMapScreenState extends ConsumerState<LiveMapScreen> {
                     ),
                   ),
                 ),
+              const MyPauseBanner(),
               const TripBanners(),
             ],
           ),
@@ -210,6 +217,9 @@ class _LiveMapScreenState extends ConsumerState<LiveMapScreen> {
             partner: partnerLoc,
             me: myLoc,
             statusText: status?.active == true ? status!.describe() : null,
+            pauseText: partnerPause == null
+                ? null
+                : 'Paused sharing ${pauseUntilText(context, partnerPause)}',
             onFocusPartner: () => _focus(partnerLoc),
             onFocusMe: () => _focus(myLoc),
             onShareTrip: () => startTripFlow(context, ref),
@@ -233,6 +243,7 @@ class _PartnerCard extends StatelessWidget {
     required this.onFocusMe,
     required this.onHistory,
     required this.onShareTrip,
+    this.pauseText,
   });
 
   final String name;
@@ -243,6 +254,7 @@ class _PartnerCard extends StatelessWidget {
   final VoidCallback onFocusMe;
   final VoidCallback onHistory;
   final VoidCallback onShareTrip;
+  final String? pauseText;
 
   @override
   Widget build(BuildContext context) {
@@ -284,6 +296,26 @@ class _PartnerCard extends StatelessWidget {
                               : null,
                         ),
                         Text(' ${p.batteryLevel}%', style: theme.textTheme.bodySmall),
+                      ],
+                    ),
+                  if (pauseText != null)
+                    Row(
+                      children: [
+                        Icon(
+                          Icons.pause_circle_outline,
+                          size: 16,
+                          color: theme.colorScheme.primary,
+                        ),
+                        const SizedBox(width: 4),
+                        Flexible(
+                          child: Text(
+                            pauseText!,
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: theme.colorScheme.primary,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
                       ],
                     ),
                   if (statusText != null)

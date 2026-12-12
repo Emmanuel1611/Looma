@@ -34,6 +34,9 @@ enum CheckInType {
 
   /// Sharing came back after a pause (by hand or when the time ran out).
   sharingResumed,
+
+  /// A one-tap message such as "On my way" or "Glad you made it ❤️".
+  quickMessage,
 }
 
 /// An accountability ping. Stored at `spaces/{id}/checkIns/{checkInId}`.

@@ -68,7 +68,7 @@ Composite index: `uid ASC, recordedAt DESC`. `lat` and `lng` are excluded from i
 | field | type | notes |
 |---|---|---|
 | uid | string | author |
-| type | `manual` \| `arrival` \| `departure` \| `request` \| `sos` \| `lowBattery` \| `sharingStopped` \| `locationOff` | arrival and departure come from geofences; request asks the partner to check in; `sos` is the emergency button; `lowBattery` (under 15%, once per discharge) and `locationOff` (GPS off or permission revoked) are written by the background tracker; `sharingStopped` is written when the user turns sharing off; `tripStarted` / `tripArrived` belong to shared trips; `sharingPaused` / `sharingResumed` belong to open pauses |
+| type | `manual` \| `arrival` \| `departure` \| `request` \| `sos` \| `lowBattery` \| `sharingStopped` \| `locationOff` | arrival and departure come from geofences; request asks the partner to check in; `sos` is the emergency button; `lowBattery` (under 15%, once per discharge) and `locationOff` (GPS off or permission revoked) are written by the background tracker; `sharingStopped` is written when the user turns sharing off; `tripStarted` / `tripArrived` belong to shared trips; `sharingPaused` / `sharingResumed` belong to open pauses; `quickMessage` is a one-tap message (text in `message`) |
 | message | string? | ≤ 280 chars |
 | placeId / placeName | string? | set for geofence events, or when a manual check-in happens inside a place |
 | lat / lng / batteryLevel | number? | |

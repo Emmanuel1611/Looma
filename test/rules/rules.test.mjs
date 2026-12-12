@@ -340,6 +340,11 @@ describe('space data isolation', () => {
     await assertFails(deleteDoc(doc(db(BOB), `spaces/${SPACE}/pauses/${ALICE}`)));
     await assertFails(getDoc(doc(db(EVE), `spaces/${SPACE}/pauses/${ALICE}`)));
     await assertSucceeds(deleteDoc(mine));
+    await assertSucceeds(setDoc(doc(db(ALICE), `spaces/${SPACE}/checkIns/q1`), {
+      uid: ALICE, type: 'quickMessage', message: 'On my way', placeId: null, placeName: null,
+      lat: null, lng: null, batteryLevel: null, createdAt: serverTimestamp(),
+      acknowledgedAt: null, acknowledgedBy: null,
+    }));
     await assertSucceeds(setDoc(doc(db(ALICE), `spaces/${SPACE}/checkIns/p1`), {
       uid: ALICE, type: 'sharingPaused', message: 'For 1 hour', placeId: null, placeName: null,
       lat: null, lng: null, batteryLevel: 50, createdAt: serverTimestamp(),

@@ -341,7 +341,7 @@ service cloud.firestore {
           && incoming().type in ['manual', 'arrival', 'departure', 'request',
                                  'sos', 'lowBattery', 'sharingStopped', 'locationOff',
                                  'tripStarted', 'tripArrived',
-                                 'sharingPaused', 'sharingResumed']
+                                 'sharingPaused', 'sharingResumed', 'quickMessage']
           && (!('message' in incoming()) || incoming().message == null
               || (incoming().message is string && incoming().message.size() <= 280))
           && (!('lat' in incoming()) || incoming().lat == null || isLat(incoming().lat))

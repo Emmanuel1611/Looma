@@ -10,6 +10,7 @@ The core invariant is that **a user can read only their own profile, their partn
 |---|---|
 | `users` **get**: own uid, or `sharesSpaceWith(userId)` | The map and the feed show the partner's name. `sharesSpaceWith` loads the caller's `spaceId` and checks that both uids are in that space's `memberIds`, so a stranger's profile is unreadable even if they guess the uid. |
 | `users` **list**: denied | Nobody can enumerate users. |
+| `users` **update** `photoData`: own profile, string ≤ 60,000 chars | The profile photo lives on the profile because Storage needs the paid plan. The cap keeps every partner-profile read small. |
 | **create**: own doc, fixed field set, `spaceId == null` | You can't sign up already attached to someone else's space. |
 | **update** of `spaceId`: unchanged, `null`, or a space where `getAfter(space).memberIds` contains you | You can't point your profile at a space you aren't in, which would otherwise pass the partner check. |
 

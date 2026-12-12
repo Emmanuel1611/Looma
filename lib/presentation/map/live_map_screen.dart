@@ -4,6 +4,7 @@ import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/geo.dart';
+import '../../domain/entities/app_user.dart';
 import '../../domain/entities/location_sample.dart';
 import '../home/pause_sheet.dart';
 import '../home/sharing_controller.dart';
@@ -164,14 +165,14 @@ class _LiveMapScreenState extends ConsumerState<LiveMapScreen> {
                     point: LatLng(myLoc.lat, myLoc.lng),
                     width: 44,
                     height: 44,
-                    child: Avatar(name: me?.displayName ?? 'Me', color: scheme.secondary),
+                    child: Avatar.of(me, fallbackName: 'Me', color: scheme.secondary),
                   ),
                 if (partnerLoc != null)
                   Marker(
                     point: LatLng(partnerLoc.lat, partnerLoc.lng),
                     width: 52,
                     height: 52,
-                    child: Avatar(name: partner?.displayName ?? '?', radius: 22),
+                    child: Avatar.of(partner, radius: 22),
                   ),
               ],
             ),
@@ -214,6 +215,7 @@ class _LiveMapScreenState extends ConsumerState<LiveMapScreen> {
           bottom: 12,
           child: _PartnerCard(
             name: partner?.displayName ?? 'Your partner',
+            profile: partner,
             partner: partnerLoc,
             me: myLoc,
             statusText: status?.active == true ? status!.describe() : null,
@@ -236,6 +238,7 @@ class _LiveMapScreenState extends ConsumerState<LiveMapScreen> {
 class _PartnerCard extends StatelessWidget {
   const _PartnerCard({
     required this.name,
+    required this.profile,
     required this.partner,
     required this.me,
     required this.statusText,
@@ -247,6 +250,7 @@ class _PartnerCard extends StatelessWidget {
   });
 
   final String name;
+  final AppUser? profile;
   final LiveLocation? partner;
   final LiveLocation? me;
   final String? statusText;
@@ -268,7 +272,7 @@ class _PartnerCard extends StatelessWidget {
         padding: const EdgeInsets.fromLTRB(12, 12, 6, 12),
         child: Row(
           children: [
-            Avatar(name: name, radius: 22),
+            Avatar.of(profile, fallbackName: name, radius: 22),
             const SizedBox(width: 12),
             Expanded(
               child: Column(

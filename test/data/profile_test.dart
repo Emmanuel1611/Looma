@@ -22,4 +22,16 @@ void main() {
     expect(FirebaseAuthRepository.profileName('', ''), 'Looma user');
     expect(FirebaseAuthRepository.profileName('x' * 80, null).length, 50);
   });
+
+  test('setPhoto stores and removes the photo, and the mapper reads it', () async {
+    final db = FakeFirebaseFirestore();
+    final repo = FirestoreUserRepository(db);
+    await repo.createProfile(const AppUser(uid: 'u1', displayName: 'Ann'));
+    await repo.setPhoto('u1', 'aGk=');
+    expect((await repo.watchUser('u1').first)!.photoData, 'aGk=');
+    await repo.setPhoto('u1', null);
+    final doc = await db.doc('users/u1').get();
+    expect(doc.data()!.containsKey('photoData'), isFalse);
+    expect((await repo.watchUser('u1').first)!.photoData, isNull);
+  });
 }

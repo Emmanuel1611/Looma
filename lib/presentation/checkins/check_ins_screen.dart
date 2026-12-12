@@ -60,8 +60,9 @@ class CheckInsScreen extends ConsumerWidget {
                     return ListTile(
                       tileColor: sos ? const Color(0xFFD32F2F).withValues(alpha: 0.10) : null,
                       iconColor: sos ? const Color(0xFFD32F2F) : null,
-                      leading: Avatar(
-                        name: mine ? (me?.displayName ?? 'Me') : (partner?.displayName ?? '?'),
+                      leading: Avatar.of(
+                        mine ? me : partner,
+                        fallbackName: mine ? 'Me' : '?',
                         color: mine ? Theme.of(context).colorScheme.secondary : null,
                       ),
                       title: Text(title),

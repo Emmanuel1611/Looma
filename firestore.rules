@@ -103,8 +103,12 @@ service cloud.firestore {
 
       allow update: if signedIn()
         && userId == uid()
-        && changedKeys().hasOnly(['displayName', 'photoUrl', 'spaceId', 'updatedAt'])
+        && changedKeys().hasOnly(['displayName', 'photoUrl', 'photoData', 'spaceId', 'updatedAt'])
         && incoming().displayName is string
+        // Profile photo: a small base64 JPEG, capped well under the 1 MiB
+        // document limit so profile reads stay cheap.
+        && (!('photoData' in incoming()) || (incoming().photoData is string
+            && incoming().photoData.size() <= 60000))
         && incoming().displayName.size() >= 1 && incoming().displayName.size() <= 50
         && (
           // spaceId unchanged, cleared (leaving), or pointing at a space the

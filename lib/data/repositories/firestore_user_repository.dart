@@ -21,6 +21,12 @@ class FirestoreUserRepository implements UserRepository {
   }
 
   @override
+  Future<void> setPhoto(String uid, String? photoData) => _db.doc(FirestorePaths.user(uid)).update({
+    'photoData': photoData ?? FieldValue.delete(),
+    'updatedAt': FieldValue.serverTimestamp(),
+  });
+
+  @override
   Future<void> createProfile(AppUser user) =>
       // Field set must match the `users` create rule exactly.
       _db.doc(FirestorePaths.user(user.uid)).set({

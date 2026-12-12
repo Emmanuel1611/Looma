@@ -1,0 +1,30 @@
+{
+  "indexes": [
+    {
+      "collectionGroup": "locationHistory",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "uid", "order": "ASCENDING" },
+        { "fieldPath": "recordedAt", "order": "DESCENDING" }
+      ]
+    }
+  ],
+  "fieldOverrides": [
+    {
+      "collectionGroup": "locationHistory",
+      "fieldPath": "lat",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "locationHistory",
+      "fieldPath": "lng",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "locationHistory",
+      "fieldPath": "expireAt",
+      "ttl": true,
+      "indexes": []
+    }
+  ]
+}

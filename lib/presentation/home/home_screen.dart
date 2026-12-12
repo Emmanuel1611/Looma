@@ -1,0 +1,159 @@
+import 'dart:async';
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../domain/entities/check_in.dart';
+import '../../services/notification_service.dart';
+import '../../services/partner_activity_watcher.dart';
+import '../checkins/check_ins_screen.dart';
+import '../map/live_map_screen.dart';
+import '../onboarding/permissions_screen.dart';
+import '../places/places_screen.dart';
+import '../providers.dart';
+import 'sharing_controller.dart';
+
+class HomeScreen extends ConsumerStatefulWidget {
+  const HomeScreen({super.key});
+
+  @override
+  ConsumerState<HomeScreen> createState() => _HomeScreenState();
+}
+
+class _HomeScreenState extends ConsumerState<HomeScreen> with WidgetsBindingObserver {
+  int _tab = 0;
+  StreamSubscription<CheckIn>? _activity;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _listenToPartner();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _activity?.cancel();
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    // User may have changed permissions in system Settings.
+    if (state == AppLifecycleState.resumed) {
+      ref.read(sharingControllerProvider.notifier).refresh();
+    }
+  }
+
+  /// In-app banner for partner activity while the UI is open. The background
+  /// isolate posts the same notification id, so there are no duplicates.
+  void _listenToPartner() {
+    final uid = ref.read(authUidProvider).value;
+    final space = ref.read(spaceProvider).value;
+    if (uid == null || space == null) return;
+    _activity = PartnerActivityWatcher(ref.read(checkInRepositoryProvider))
+        .watch(spaceId: space.id, myUid: uid)
+        .listen((c) {
+          final name = ref.read(partnerProvider).value?.displayName ?? 'Your partner';
+          ref.read(notificationServiceProvider).showPartnerCheckIn(c, partnerName: name);
+          if (!mounted) return;
+          final (title, _) = NotificationService.describe(c, partnerName: name);
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(title),
+              action: SnackBarAction(label: 'View', onPressed: () => setState(() => _tab = 1)),
+            ),
+          );
+        });
+  }
+
+  Future<void> _confirmLeave() async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: const Text('Leave this space?'),
+        content: const Text(
+          'You will stop sharing your location and lose access to this space. '
+          'Your partner will see that the space has ended.',
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Leave')),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    await ref.read(sharingControllerProvider.notifier).stop();
+    final uid = ref.read(authUidProvider).value!;
+    final space = ref.read(spaceProvider).value!;
+    await ref.read(spaceRepositoryProvider).leaveSpace(uid: uid, spaceId: space.id);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final partner = ref.watch(partnerProvider).value;
+    final sharing = ref.watch(sharingControllerProvider);
+    final running = sharing.value?.running ?? false;
+
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(partner == null ? 'Looma' : 'You & ${partner.displayName}'),
+        actions: [
+          IconButton(
+            tooltip: running ? 'Pause sharing' : 'Start sharing',
+            icon: Icon(running ? Icons.location_on : Icons.location_off),
+            color: running ? Colors.green : null,
+            onPressed: sharing.isLoading
+                ? null
+                : () => running
+                      ? ref.read(sharingControllerProvider.notifier).stop()
+                      : Navigator.of(
+                          context,
+                        ).push(MaterialPageRoute<void>(builder: (_) => const PermissionsScreen())),
+          ),
+          PopupMenuButton<String>(
+            onSelected: (v) async {
+              switch (v) {
+                case 'leave':
+                  await _confirmLeave();
+                case 'signout':
+                  await ref.read(sharingControllerProvider.notifier).stop();
+                  await ref.read(authRepositoryProvider).signOut();
+              }
+            },
+            itemBuilder: (_) => const [
+              PopupMenuItem(value: 'leave', child: Text('Leave space')),
+              PopupMenuItem(value: 'signout', child: Text('Sign out')),
+            ],
+          ),
+        ],
+      ),
+      body: IndexedStack(
+        index: _tab,
+        children: const [LiveMapScreen(), CheckInsScreen(), PlacesScreen()],
+      ),
+      bottomNavigationBar: NavigationBar(
+        selectedIndex: _tab,
+        onDestinationSelected: (i) => setState(() => _tab = i),
+        destinations: const [
+          NavigationDestination(
+            icon: Icon(Icons.map_outlined),
+            selectedIcon: Icon(Icons.map),
+            label: 'Map',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.how_to_reg_outlined),
+            selectedIcon: Icon(Icons.how_to_reg),
+            label: 'Check-ins',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.place_outlined),
+            selectedIcon: Icon(Icons.place),
+            label: 'Places',
+          ),
+        ],
+      ),
+    );
+  }
+}

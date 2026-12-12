@@ -66,7 +66,7 @@ class TrackerStatus {
       PowerProfile.balanced => 'Balanced',
       PowerProfile.saver => 'Battery saver',
     };
-    return '$mode mode$battery · $writes updates sent';
+    return '$mode$battery · $writes updates';
   }
 }
 

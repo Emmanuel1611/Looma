@@ -25,10 +25,27 @@ class LiveMapScreen extends ConsumerStatefulWidget {
 class _LiveMapScreenState extends ConsumerState<LiveMapScreen> {
   final _map = MapController();
   bool _centeredOnce = false;
+  bool _mapReady = false;
+  VoidCallback? _pendingMove;
 
   void _focus(LiveLocation? l) {
     if (l == null) return;
-    _map.move(LatLng(l.lat, l.lng), 15);
+    _map.move(LatLng(l.lat, l.lng), 16);
+  }
+
+  /// First view frames both partners, leaving room for the bottom card.
+  void _fitBoth(LiveLocation? a, LiveLocation? b) {
+    if (a == null || b == null) {
+      _focus(a ?? b);
+      return;
+    }
+    _map.fitCamera(
+      CameraFit.coordinates(
+        coordinates: [LatLng(a.lat, a.lng), LatLng(b.lat, b.lng)],
+        padding: const EdgeInsets.fromLTRB(90, 140, 90, 260),
+        maxZoom: 17,
+      ),
+    );
   }
 
   @override
@@ -47,7 +64,13 @@ class _LiveMapScreenState extends ConsumerState<LiveMapScreen> {
 
     if (!_centeredOnce && (partnerLoc ?? myLoc) != null) {
       _centeredOnce = true;
-      WidgetsBinding.instance.addPostFrameCallback((_) => _focus(partnerLoc ?? myLoc));
+      void move() => _fitBoth(myLoc, partnerLoc);
+      // The controller can only move once the map has a size.
+      if (_mapReady) {
+        WidgetsBinding.instance.addPostFrameCallback((_) => move());
+      } else {
+        _pendingMove = move;
+      }
     }
 
     final start = partnerLoc ?? myLoc;
@@ -58,15 +81,19 @@ class _LiveMapScreenState extends ConsumerState<LiveMapScreen> {
           mapController: _map,
           options: MapOptions(
             initialCenter: start == null ? const LatLng(0, 0) : LatLng(start.lat, start.lng),
-            initialZoom: start == null ? 2 : 15,
+            initialZoom: start == null ? 2 : 16,
+            onMapReady: () {
+              _mapReady = true;
+              final move = _pendingMove;
+              _pendingMove = null;
+              // Wait a frame so the camera knows the map's real size.
+              if (move != null) WidgetsBinding.instance.addPostFrameCallback((_) => move());
+            },
             onLongPress: (_, p) =>
                 showAddPlaceDialog(context, ref, lat: p.latitude, lng: p.longitude),
           ),
           children: [
-            TileLayer(
-              urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-              userAgentPackageName: 'com.looma.looma',
-            ),
+            ref.watch(mapBaseLayerProvider),
             CircleLayer(
               circles: [
                 for (final p in places)
@@ -91,15 +118,36 @@ class _LiveMapScreenState extends ConsumerState<LiveMapScreen> {
             MarkerLayer(
               markers: [
                 for (final p in places)
+                  // Label floats above the fence centre so avatars don't hide it.
                   Marker(
                     point: LatLng(p.lat, p.lng),
-                    width: 120,
-                    height: 24,
-                    child: Center(
-                      child: Text(
-                        p.name,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(color: scheme.tertiary, fontWeight: FontWeight.w600),
+                    width: 140,
+                    height: 96,
+                    child: Align(
+                      alignment: Alignment.topCenter,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                        decoration: BoxDecoration(
+                          color: scheme.surface,
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(color: scheme.tertiary),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(Icons.place, size: 14, color: scheme.tertiary),
+                            const SizedBox(width: 2),
+                            Text(
+                              p.name,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: scheme.tertiary,
+                                fontWeight: FontWeight.w600,
+                                fontSize: 12,
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
                     ),
                   ),

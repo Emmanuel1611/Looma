@@ -1,0 +1,280 @@
+// Design preview: renders each screen with sample data and no Firebase.
+//
+//   flutter run -d chrome -t lib/preview/preview_main.dart
+//   then open ?screen=signin|pairing|map|checkins|places|permissions
+//
+// Used to produce the screenshots in docs/screenshots. Not part of the app.
+import 'dart:math' as math;
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../app.dart';
+import '../domain/entities/app_user.dart';
+import '../domain/entities/check_in.dart';
+import '../domain/entities/location_sample.dart';
+import '../domain/entities/saved_place.dart';
+import '../domain/entities/space.dart';
+import '../domain/logic/power_profile.dart';
+import '../domain/repositories/check_in_repository.dart';
+import '../presentation/auth/sign_in_screen.dart';
+import '../presentation/home/home_screen.dart';
+import '../presentation/home/sharing_controller.dart';
+import '../presentation/onboarding/permissions_screen.dart';
+import '../presentation/pairing/pairing_screen.dart';
+import '../presentation/providers.dart';
+import '../services/location_tracker.dart';
+
+void main() {
+  final screen = Uri.base.queryParameters['screen'] ?? 'map';
+  final now = DateTime.now();
+
+  const me = AppUser(uid: 'me', displayName: 'Emmanuel', spaceId: 's1');
+  const partner = AppUser(uid: 'partner', displayName: 'Amara', spaceId: 's1');
+  final pairing = screen == 'pairing';
+  final space = pairing
+      ? Space(
+          id: 's1',
+          memberIds: const ['me'],
+          createdBy: 'me',
+          status: SpaceStatus.pending,
+          inviteCode: '482917',
+          inviteExpiresAt: now.add(const Duration(hours: 23, minutes: 40)),
+        )
+      : const Space(
+          id: 's1',
+          memberIds: ['me', 'partner'],
+          createdBy: 'me',
+          status: SpaceStatus.active,
+        );
+
+  const home = SavedPlace(
+    id: 'home',
+    name: 'Home',
+    lat: 0.3476,
+    lng: 32.5825,
+    radiusMeters: 150,
+    createdBy: 'me',
+  );
+  const work = SavedPlace(
+    id: 'work',
+    name: 'Work',
+    lat: 0.3418,
+    lng: 32.5868,
+    radiusMeters: 120,
+    createdBy: 'partner',
+  );
+  const gym = SavedPlace(
+    id: 'gym',
+    name: 'Gym',
+    lat: 0.3512,
+    lng: 32.5761,
+    radiusMeters: 100,
+    createdBy: 'partner',
+  );
+
+  final live = [
+    LiveLocation(
+      uid: 'partner',
+      lat: 0.3474,
+      lng: 32.5828,
+      accuracy: 12,
+      batteryLevel: 68,
+      updatedAt: now.subtract(const Duration(minutes: 2)),
+    ),
+    LiveLocation(
+      uid: 'me',
+      lat: 0.3421,
+      lng: 32.5864,
+      accuracy: 9,
+      batteryLevel: 81,
+      isCharging: true,
+      updatedAt: now.subtract(const Duration(seconds: 20)),
+    ),
+  ];
+
+  final checkIns = [
+    CheckIn(
+      id: 'c1',
+      uid: 'partner',
+      type: CheckInType.arrival,
+      placeId: 'home',
+      placeName: 'Home',
+      batteryLevel: 68,
+      createdAt: now.subtract(const Duration(minutes: 4)),
+    ),
+    CheckIn(
+      id: 'c2',
+      uid: 'me',
+      type: CheckInType.manual,
+      message: 'Leaving work in 10 min',
+      batteryLevel: 82,
+      createdAt: now.subtract(const Duration(minutes: 18)),
+      acknowledgedAt: now.subtract(const Duration(minutes: 15)),
+      acknowledgedBy: 'partner',
+    ),
+    CheckIn(
+      id: 'c3',
+      uid: 'partner',
+      type: CheckInType.request,
+      message: 'Are you still at work?',
+      createdAt: now.subtract(const Duration(minutes: 22)),
+      acknowledgedAt: now.subtract(const Duration(minutes: 18)),
+      acknowledgedBy: 'me',
+    ),
+    CheckIn(
+      id: 'c4',
+      uid: 'partner',
+      type: CheckInType.departure,
+      placeId: 'gym',
+      placeName: 'Gym',
+      batteryLevel: 74,
+      createdAt: now.subtract(const Duration(hours: 1, minutes: 5)),
+    ),
+    CheckIn(
+      id: 'c5',
+      uid: 'me',
+      type: CheckInType.arrival,
+      placeId: 'work',
+      placeName: 'Work',
+      batteryLevel: 95,
+      createdAt: now.subtract(const Duration(hours: 7)),
+    ),
+  ];
+
+  final Widget body = switch (screen) {
+    'signin' => const SignInScreen(),
+    'pairing' => const PairingScreen(),
+    'permissions' => const PermissionsScreen(),
+    'checkins' => const HomeScreen(initialTab: 1),
+    'places' => const HomeScreen(initialTab: 2),
+    _ => const HomeScreen(),
+  };
+
+  runApp(
+    ProviderScope(
+      overrides: [
+        authUidProvider.overrideWith((_) => Stream.value('me')),
+        currentUserProvider.overrideWith((_) => Stream.value(me)),
+        spaceProvider.overrideWith((_) => Stream.value(space)),
+        partnerProvider.overrideWith((_) => Stream.value(pairing ? null : partner)),
+        placesProvider.overrideWith((_) => Stream.value(const [gym, home, work])),
+        liveLocationsProvider.overrideWith((_) => Stream.value(live)),
+        checkInsProvider.overrideWith((_) => Stream.value(checkIns)),
+        trackerStatusProvider.overrideWith(
+          (_) => Stream.value(
+            TrackerStatus(
+              active: true,
+              profile: PowerProfile.high,
+              batteryLevel: 81,
+              isCharging: true,
+              lastWriteAt: now,
+              writes: 37,
+            ),
+          ),
+        ),
+        sharingControllerProvider.overrideWith(_PreviewSharing.new),
+        checkInRepositoryProvider.overrideWithValue(_NoopCheckIns()),
+        mapBaseLayerProvider.overrideWithValue(const _SampleStreets()),
+      ],
+      child: MaterialApp(
+        debugShowCheckedModeBanner: false,
+        theme: loomaTheme(Brightness.light),
+        home: body,
+      ),
+    ),
+  );
+}
+
+class _PreviewSharing extends SharingController {
+  @override
+  Future<SharingState> build() async =>
+      const SharingState(running: true, blocker: SharingBlocker.none);
+}
+
+class _NoopCheckIns implements CheckInRepository {
+  @override
+  Stream<List<CheckIn>> watchCheckIns(String spaceId, {int limit = 50}) => const Stream.empty();
+  @override
+  Future<void> create({
+    required String spaceId,
+    required String uid,
+    required CheckInType type,
+    String? message,
+    String? placeId,
+    String? placeName,
+    double? lat,
+    double? lng,
+    int? batteryLevel,
+  }) async {}
+  @override
+  Future<void> acknowledge({
+    required String spaceId,
+    required String checkInId,
+    required String uid,
+  }) async {}
+}
+
+/// Stand-in for map tiles (the preview has no tile server access).
+class _SampleStreets extends StatelessWidget {
+  const _SampleStreets();
+
+  @override
+  Widget build(BuildContext context) =>
+      const SizedBox.expand(child: CustomPaint(painter: _StreetsPainter()));
+}
+
+class _StreetsPainter extends CustomPainter {
+  const _StreetsPainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.drawRect(Offset.zero & size, Paint()..color = const Color(0xFFF2EFE9));
+    final rng = math.Random(7);
+    // blocks
+    final park = Paint()..color = const Color(0xFFD5E8C8);
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        Rect.fromLTWH(size.width * 0.05, size.height * 0.12, 120, 90),
+        const Radius.circular(12),
+      ),
+      park,
+    );
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        Rect.fromLTWH(size.width * 0.62, size.height * 0.58, 140, 110),
+        const Radius.circular(16),
+      ),
+      park,
+    );
+    final water = Paint()..color = const Color(0xFFBFDDF2);
+    canvas.drawOval(Rect.fromLTWH(size.width * 0.7, -40, 220, 160), water);
+
+    final minor = Paint()
+      ..color = Colors.white
+      ..strokeWidth = 7;
+    for (var x = 0.0; x < size.width; x += 58 + rng.nextInt(30)) {
+      canvas.drawLine(Offset(x, 0), Offset(x + rng.nextInt(30) - 15, size.height), minor);
+    }
+    for (var y = 0.0; y < size.height; y += 62 + rng.nextInt(30)) {
+      canvas.drawLine(Offset(0, y), Offset(size.width, y + rng.nextInt(30) - 15), minor);
+    }
+    final major = Paint()
+      ..color = const Color(0xFFFFE3A3)
+      ..strokeWidth = 12;
+    final outline = Paint()
+      ..color = const Color(0xFFE8C77A)
+      ..strokeWidth = 15;
+    for (final (a, b) in [
+      (Offset(0, size.height * 0.33), Offset(size.width, size.height * 0.48)),
+      (Offset(size.width * 0.38, 0), Offset(size.width * 0.52, size.height)),
+      (Offset(0, size.height * 0.85), Offset(size.width, size.height * 0.62)),
+    ]) {
+      canvas.drawLine(a, b, outline);
+      canvas.drawLine(a, b, major);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+}

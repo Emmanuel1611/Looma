@@ -14,14 +14,16 @@ import '../providers.dart';
 import 'sharing_controller.dart';
 
 class HomeScreen extends ConsumerStatefulWidget {
-  const HomeScreen({super.key});
+  const HomeScreen({super.key, this.initialTab = 0});
+
+  final int initialTab;
 
   @override
   ConsumerState<HomeScreen> createState() => _HomeScreenState();
 }
 
 class _HomeScreenState extends ConsumerState<HomeScreen> with WidgetsBindingObserver {
-  int _tab = 0;
+  late int _tab = widget.initialTab;
   StreamSubscription<CheckIn>? _activity;
 
   @override

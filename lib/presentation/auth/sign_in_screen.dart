@@ -57,7 +57,12 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Icon(Icons.favorite, size: 56, color: theme.colorScheme.primary),
+                  Center(
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(22),
+                      child: Image.asset('assets/branding/logo.png', width: 96, height: 96),
+                    ),
+                  ),
                   const SizedBox(height: 12),
                   Text('Looma', textAlign: TextAlign.center, style: theme.textTheme.headlineLarge),
                   Text(

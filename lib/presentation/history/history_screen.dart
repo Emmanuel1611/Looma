@@ -3,6 +3,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../../domain/logic/drive_analyzer.dart';
 import '../../domain/logic/timeline_builder.dart';
 import '../providers.dart';
 
@@ -27,6 +30,25 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
   Object? _loadedFor;
   final _map = MapController();
   bool _mapReady = false;
+
+  /// "Over the limit" threshold for drives, km/h. Kept on this phone.
+  int _limitKmh = 80;
+  static const _limitKey = 'drive.limitKmh';
+  static const limitChoices = [50, 60, 80, 100, 120];
+
+  @override
+  void initState() {
+    super.initState();
+    SharedPreferences.getInstance().then((p) {
+      final v = p.getInt(_limitKey);
+      if (v != null && mounted) setState(() => _limitKmh = v);
+    });
+  }
+
+  Future<void> _setLimit(int v) async {
+    setState(() => _limitKmh = v);
+    await (await SharedPreferences.getInstance()).setInt(_limitKey, v);
+  }
 
   static DateTime _dateOnly(DateTime t) => DateTime(t.year, t.month, t.day);
 
@@ -250,6 +272,12 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
     final time = MaterialLocalizations.of(context);
     String hm(DateTime d) => time.formatTimeOfDay(TimeOfDay.fromDateTime(d));
     var stopNo = 0;
+    const analyzer = DriveAnalyzer();
+    final drives = <TimelineTrip, DriveStats>{
+      for (final trip in t.entries.whereType<TimelineTrip>())
+        trip: ?analyzer.analyze(trip, speedLimit: fromKmh(_limitKmh.toDouble())),
+    };
+    final scheme = Theme.of(context).colorScheme;
     return ListView(
       children: [
         Padding(
@@ -260,6 +288,7 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
             style: Theme.of(context).textTheme.titleSmall,
           ),
         ),
+        if (drives.isNotEmpty) _driveSummary(context, drives.values.toList()),
         for (final e in t.entries)
           switch (e) {
             TimelineStop() => ListTile(
@@ -272,9 +301,33 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
               subtitle: Text('${hm(e.start)} – ${hm(e.end)} · ${_dur(e.duration)}'),
               onTap: () => _focus(e.lat, e.lng),
             ),
+            TimelineTrip() when drives[e] != null => ListTile(
+              dense: true,
+              leading: const SizedBox(width: 40, child: Icon(Icons.directions_car)),
+              title: Text(
+                'Drive · ${_km(e.distanceMeters)} · top ${kmh(drives[e]!.topSpeed).round()} km/h',
+              ),
+              subtitle: Text.rich(
+                TextSpan(
+                  text:
+                      '${hm(e.start)} – ${hm(e.end)} · ${_dur(e.duration)}'
+                      ' · avg ${kmh(drives[e]!.averageSpeed).round()} km/h',
+                  children: [
+                    if (drives[e]!.speedingEpisodes > 0)
+                      TextSpan(
+                        text:
+                            '\nOver $_limitKmh km/h for '
+                            '${_dur(drives[e]!.timeOverLimit, short: true)}',
+                        style: TextStyle(color: scheme.error, fontWeight: FontWeight.w600),
+                      ),
+                  ],
+                ),
+              ),
+              onTap: () => _focus(e.points.last.lat, e.points.last.lng),
+            ),
             TimelineTrip() => ListTile(
               dense: true,
-              leading: const SizedBox(width: 40, child: Icon(Icons.more_vert)),
+              leading: const SizedBox(width: 40, child: Icon(Icons.directions_walk)),
               title: Text('Moving · ${_km(e.distanceMeters)}'),
               subtitle: Text('${hm(e.start)} – ${hm(e.end)} · ${_dur(e.duration)}'),
               onTap: () => _focus(e.points.last.lat, e.points.last.lng),
@@ -288,7 +341,56 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
   static String _km(double m) =>
       m < 1000 ? '${m.round()} m' : '${(m / 1000).toStringAsFixed(1)} km';
 
-  static String _dur(Duration d) {
+  Widget _driveSummary(BuildContext context, List<DriveStats> drives) {
+    final distance = drives.fold<double>(0, (s, d) => s + d.distanceMeters);
+    final top = drives.map((d) => d.topSpeed).reduce((a, b) => a > b ? a : b);
+    final episodes = drives.fold<int>(0, (s, d) => s + d.speedingEpisodes);
+    final scheme = Theme.of(context).colorScheme;
+    return Card(
+      margin: const EdgeInsets.fromLTRB(12, 4, 12, 8),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 8, 4, 8),
+        child: Row(
+          children: [
+            Icon(Icons.directions_car, color: scheme.primary),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    '${drives.length} ${drives.length == 1 ? 'drive' : 'drives'} · ${_km(distance)}'
+                    ' · top ${kmh(top).round()} km/h',
+                    style: Theme.of(context).textTheme.titleSmall,
+                  ),
+                  Text(
+                    episodes == 0
+                        ? 'Stayed under $_limitKmh km/h'
+                        : 'Went over $_limitKmh km/h $episodes '
+                              '${episodes == 1 ? 'time' : 'times'}',
+                    style: TextStyle(color: episodes == 0 ? null : scheme.error),
+                  ),
+                ],
+              ),
+            ),
+            PopupMenuButton<int>(
+              tooltip: 'Speed limit',
+              initialValue: _limitKmh,
+              onSelected: _setLimit,
+              icon: const Icon(Icons.speed),
+              itemBuilder: (_) => [
+                for (final v in limitChoices)
+                  PopupMenuItem(value: v, child: Text('Flag speeds over $v km/h')),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  static String _dur(Duration d, {bool short = false}) {
+    if (short && d.inMinutes < 1) return '${d.inSeconds} s';
     if (d.inMinutes < 60) return '${d.inMinutes} min';
     final m = d.inMinutes % 60;
     return '${d.inHours} h${m == 0 ? '' : ' $m min'}';

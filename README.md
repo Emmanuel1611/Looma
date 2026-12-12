@@ -9,6 +9,9 @@ Looma does real-time location sharing and accountability for couples, built with
 - **Background sharing**: an Android foreground service runs a persistent Dart isolate. It reads GPS and battery, adapts accuracy and update rate to the battery level, and writes to Firestore only when you have actually moved.
 - **Saved places**: long-press the map to add Home, Work and so on. Arriving at or leaving a place creates an automatic check-in, and the partner gets notified.
 - **Check-ins**: manual "I'm here" pings with a note, "please check in" requests, and a partner acknowledgement ("seen ✓").
+- **Safety alerts**: hold the red **SOS** button for 2 seconds to send your partner a loud alert with your location, then text or call your emergency contact (set under ⋮ → Emergency contact) or 112. Your partner is also told when your battery drops below 15%, when GPS is turned off, when you stop sharing, and when your phone hasn't sent a location for an hour.
+
+  There's no server on the free Firebase plan, so these alerts are shown by Looma's background service on the partner's phone. If that phone's system kills Looma, alerts arrive the next time the app opens. That's why the SOS screen also offers SMS and a phone call.
 
 ![Screens](docs/screenshots/overview.png)
 
@@ -57,6 +60,6 @@ To publish on Google Play you'll need the background-location declaration form a
 ## Tests
 
 ```sh
-flutter test                      # domain logic, tracker, pairing transaction (30 tests)
-cd test/rules && npm i && npm test  # security rules on the Firestore emulator (18 tests, needs Java)
+flutter test                      # domain logic, tracker, pairing transaction (46 tests)
+cd test/rules && npm i && npm test  # security rules on the Firestore emulator (19 tests, needs Java)
 ```

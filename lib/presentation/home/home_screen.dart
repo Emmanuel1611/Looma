@@ -12,6 +12,7 @@ import '../map/live_map_screen.dart';
 import '../onboarding/permissions_screen.dart';
 import '../places/places_screen.dart';
 import '../providers.dart';
+import '../sos/sos_button.dart';
 import 'sharing_controller.dart';
 
 class HomeScreen extends ConsumerStatefulWidget {
@@ -87,7 +88,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with WidgetsBindingObse
       ),
     );
     if (ok != true) return;
-    await ref.read(sharingControllerProvider.notifier).stop();
+    await ref.read(sharingControllerProvider.notifier).stop(announce: false);
     final uid = ref.read(authUidProvider).value!;
     final space = ref.read(spaceProvider).value!;
     await ref.read(spaceRepositoryProvider).leaveSpace(uid: uid, spaceId: space.id);
@@ -103,6 +104,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with WidgetsBindingObse
       appBar: AppBar(
         title: Text(partner == null ? 'Looma' : 'You & ${partner.displayName}'),
         actions: [
+          const SosButton(),
           IconButton(
             tooltip: running ? 'Pause sharing' : 'Start sharing',
             icon: Icon(running ? Icons.location_on : Icons.location_off),
@@ -120,6 +122,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with WidgetsBindingObse
               switch (v) {
                 case 'lock':
                   await toggleAppLock(context, ref);
+                case 'contact':
+                  await editEmergencyContact(context, ref);
                 case 'leave':
                   await _confirmLeave();
                 case 'signout':
@@ -136,6 +140,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with WidgetsBindingObse
                       : 'Lock with fingerprint',
                 ),
               ),
+              const PopupMenuItem(value: 'contact', child: Text('Emergency contact')),
               const PopupMenuItem(value: 'leave', child: Text('Leave space')),
               const PopupMenuItem(value: 'signout', child: Text('Sign out')),
             ],

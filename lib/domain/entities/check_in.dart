@@ -10,6 +10,18 @@ enum CheckInType {
 
   /// User asked their partner to check in.
   request,
+
+  /// Emergency: user held the SOS button.
+  sos,
+
+  /// Automatic: battery dropped below the low-battery threshold.
+  lowBattery,
+
+  /// User turned location sharing off from the app.
+  sharingStopped,
+
+  /// Automatic: the phone's GPS was turned off or location permission revoked.
+  locationOff,
 }
 
 /// An accountability ping. Stored at `spaces/{id}/checkIns/{checkInId}`.

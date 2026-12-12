@@ -281,6 +281,24 @@ describe('space data isolation', () => {
     await assertFails(updateDoc(bobRef, { message: 'edited' }));
   });
 
+  test('check-ins: safety alert types are accepted, unknown types are not', async () => {
+    await seedActiveSpace();
+    const base = {
+      uid: ALICE, message: null, placeId: null, placeName: null,
+      lat: 1, lng: 2, batteryLevel: 12, createdAt: serverTimestamp(),
+      acknowledgedAt: null, acknowledgedBy: null,
+    };
+    for (const type of ['sos', 'lowBattery', 'sharingStopped', 'locationOff']) {
+      await assertSucceeds(setDoc(doc(db(ALICE), `spaces/${SPACE}/checkIns/${type}`), { ...base, type }));
+    }
+    await assertFails(setDoc(doc(db(ALICE), `spaces/${SPACE}/checkIns/x`), { ...base, type: 'panic' }));
+    await assertFails(setDoc(doc(db(EVE), `spaces/${SPACE}/checkIns/y`), { ...base, uid: EVE, type: 'sos' }));
+    // The partner can acknowledge an SOS ("I'm on it").
+    await assertSucceeds(updateDoc(doc(db(BOB), `spaces/${SPACE}/checkIns/sos`), {
+      acknowledgedAt: serverTimestamp(), acknowledgedBy: BOB,
+    }));
+  });
+
   test('pending space cannot receive location writes', async () => {
     await seedPendingSpace();
     await assertFails(setDoc(doc(db(ALICE), `spaces/${SPACE}/liveLocations/${ALICE}`), {

@@ -9,7 +9,7 @@ rules_version = '2';
 //     places/{placeId}                   saved places (geofences)
 //     liveLocations/{uid}                latest position per member (overwritten in place)
 //     locationHistory/{pointId}          append-only breadcrumb trail
-//     checkIns/{checkInId}               accountability pings (manual, arrival, departure, request)
+//     checkIns/{checkInId}               accountability pings and safety alerts (see SCHEMA.md)
 //
 // See docs/SECURITY_RULES.md for how each rule maps to an app feature.
 service cloud.firestore {
@@ -292,7 +292,8 @@ service cloud.firestore {
                                         'lat', 'lng', 'batteryLevel', 'createdAt',
                                         'acknowledgedAt', 'acknowledgedBy'])
           && incoming().uid == uid()
-          && incoming().type in ['manual', 'arrival', 'departure', 'request']
+          && incoming().type in ['manual', 'arrival', 'departure', 'request',
+                                 'sos', 'lowBattery', 'sharingStopped', 'locationOff']
           && (!('message' in incoming()) || incoming().message == null
               || (incoming().message is string && incoming().message.size() <= 280))
           && (!('lat' in incoming()) || incoming().lat == null || isLat(incoming().lat))

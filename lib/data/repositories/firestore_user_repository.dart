@@ -15,6 +15,12 @@ class FirestoreUserRepository implements UserRepository {
       _db.doc(FirestorePaths.user(uid)).snapshots().map((s) => s.exists ? userFromDoc(s) : null);
 
   @override
+  Future<void> ensureProfile(AppUser user) async {
+    final snap = await _db.doc(FirestorePaths.user(user.uid)).get();
+    if (!snap.exists) await createProfile(user);
+  }
+
+  @override
   Future<void> createProfile(AppUser user) =>
       // Field set must match the `users` create rule exactly.
       _db.doc(FirestorePaths.user(user.uid)).set({

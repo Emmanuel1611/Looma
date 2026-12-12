@@ -44,6 +44,17 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
     }
   }
 
+  Future<void> _google() async {
+    setState(() => _busy = true);
+    try {
+      await ref.read(authRepositoryProvider).signInWithGoogle();
+    } catch (e) {
+      if (mounted) showError(context, e);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -71,6 +82,24 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
                     style: theme.textTheme.bodyMedium,
                   ),
                   const SizedBox(height: 32),
+                  OutlinedButton.icon(
+                    onPressed: _busy ? null : _google,
+                    icon: const _GoogleMark(),
+                    label: const Text('Continue with Google'),
+                    style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(48)),
+                  ),
+                  const SizedBox(height: 16),
+                  const Row(
+                    children: [
+                      Expanded(child: Divider()),
+                      Padding(
+                        padding: EdgeInsets.symmetric(horizontal: 12),
+                        child: Text('or use email'),
+                      ),
+                      Expanded(child: Divider()),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
                   if (_register) ...[
                     TextFormField(
                       controller: _name,
@@ -124,4 +153,27 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
       ),
     );
   }
+}
+
+/// Simple four-colour "G" so the button is recognisable without shipping
+/// Google's brand asset. Swap in the official logo before publishing.
+class _GoogleMark extends StatelessWidget {
+  const _GoogleMark();
+
+  @override
+  Widget build(BuildContext context) => ShaderMask(
+    shaderCallback: (r) => const SweepGradient(
+      colors: [
+        Color(0xFFEA4335),
+        Color(0xFFFBBC05),
+        Color(0xFF34A853),
+        Color(0xFF4285F4),
+        Color(0xFFEA4335),
+      ],
+    ).createShader(r),
+    child: const Text(
+      'G',
+      style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: Colors.white),
+    ),
+  );
 }

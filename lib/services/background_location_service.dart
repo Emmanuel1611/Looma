@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 import 'dart:ui';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -6,6 +7,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_background_service/flutter_background_service.dart';
+import 'package:sensors_plus/sensors_plus.dart';
 
 import '../core/stream_utils.dart';
 import '../data/repositories/firestore_check_in_repository.dart';
@@ -21,6 +23,8 @@ import '../domain/entities/space.dart';
 import '../domain/logic/stale_location_monitor.dart';
 import '../firebase_options.dart';
 import 'geofence_service.dart';
+import 'crash_settings.dart';
+import 'crash_watch.dart';
 import 'history_cleanup.dart';
 import 'home_widget_updater.dart';
 import 'location_tracker.dart';
@@ -127,6 +131,52 @@ Future<void> backgroundEntryPoint(ServiceInstance service) async {
       .switchMap((id) => id == null ? Stream<Space?>.value(null) : spaces.watchSpace(id))
       .asBroadcastStream();
 
+  // Crash detection (opt-in): accelerometer while driving, then a
+  // 60-second "Are you OK?" countdown before an automatic SOS.
+  String? crashSpaceId;
+  String? crashPartnerId;
+  LocationSample? lastFix;
+  final crashSettings = CrashSettings();
+  final crashSpaceSub = space.listen((s) {
+    final active = s != null && s.isActive;
+    crashSpaceId = active ? s.id : null;
+    crashPartnerId = active ? s.partnerOf(uid) : null;
+  }, onError: (Object _) {});
+  Future<String> partnerName() async {
+    final id = crashPartnerId;
+    if (id == null) return 'your partner';
+    final p = await users.watchUser(id).first.catchError((_) => null);
+    return p?.displayName ?? 'your partner';
+  }
+
+  final crash = CrashWatch(
+    accelerometer: () =>
+        accelerometerEventStream(samplingPeriod: SensorInterval.gameInterval)
+            .map((e) => math.sqrt(e.x * e.x + e.y * e.y + e.z * e.z)),
+    isEnabled: crashSettings.isEnabled,
+    answerSince: crashSettings.answerSince,
+    showCountdown: (left) async =>
+        notifications.showCrashCountdown(partnerName: await partnerName(), left: left),
+    showOutcome: notifications.showCrashOutcome,
+    sendSos: (c) async {
+      final spaceId = crashSpaceId;
+      if (spaceId == null) throw StateError('Not paired');
+      final fix = lastFix;
+      await checkIns
+          .create(
+            spaceId: spaceId,
+            uid: uid,
+            type: CheckInType.sos,
+            message: 'Possible car crash. No answer to "Are you OK?"',
+            lat: fix?.lat,
+            lng: fix?.lng,
+            batteryLevel: fix?.batteryLevel,
+          )
+          .timeout(const Duration(seconds: 20));
+      return partnerName();
+    },
+  );
+
   TrackerStatus? lastStatus;
   final tracker = LocationTracker(
     uid: uid,
@@ -139,6 +189,10 @@ Future<void> backgroundEntryPoint(ServiceInstance service) async {
     geofences: GeofenceService(SharedPrefsGeofenceStore()),
     trips: FirestoreTripRepository(db),
     pauses: FirestorePauseRepository(db),
+    onSample: (s) {
+      lastFix = s;
+      crash.onSample(s);
+    },
     onStatus: (s) {
       lastStatus = s;
       service.invoke(BackgroundLocationService._statusEvent, s.toMap());
@@ -252,6 +306,8 @@ Future<void> backgroundEntryPoint(ServiceInstance service) async {
     await cleanupSub.cancel();
     cleanupTimer.cancel();
     await widget.stop();
+    await crash.stop();
+    await crashSpaceSub.cancel();
     widgetTimer.cancel();
     await tracker.stop();
     service.invoke(BackgroundLocationService._statusEvent, null);

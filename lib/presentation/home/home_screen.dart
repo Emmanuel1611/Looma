@@ -14,6 +14,7 @@ import '../onboarding/permissions_screen.dart';
 import '../places/places_screen.dart';
 import '../profile/profile_photo.dart';
 import '../providers.dart';
+import '../sos/crash_detection_dialog.dart';
 import '../sos/sos_button.dart';
 import 'pause_sheet.dart';
 import 'sharing_controller.dart';
@@ -152,6 +153,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with WidgetsBindingObse
                       .push(MaterialPageRoute<void>(builder: (_) => const HistoryScreen()));
                 case 'contact':
                   await editEmergencyContact(context, ref);
+                case 'crash':
+                  await editCrashDetection(context);
                 case 'leave':
                   await _confirmLeave();
                 case 'signout':
@@ -171,6 +174,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with WidgetsBindingObse
               const PopupMenuItem(value: 'photo', child: Text('Profile photo')),
               const PopupMenuItem(value: 'history', child: Text('Location history')),
               const PopupMenuItem(value: 'contact', child: Text('Emergency contact')),
+              const PopupMenuItem(value: 'crash', child: Text('Crash detection')),
               const PopupMenuItem(value: 'leave', child: Text('Leave space')),
               const PopupMenuItem(value: 'signout', child: Text('Sign out')),
             ],

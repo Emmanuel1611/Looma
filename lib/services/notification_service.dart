@@ -1,11 +1,28 @@
 import 'dart:typed_data';
-import 'dart:ui' show Color;
+import 'dart:ui' show Color, DartPluginRegistrant;
 
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 
 import '../core/stable_hash.dart';
 import '../domain/entities/check_in.dart';
+import 'crash_settings.dart';
 import 'muted_places_store.dart';
+
+/// Handles taps on notification action buttons, in whichever isolate the
+/// plugin calls it (a fresh one when the app is closed). The crash
+/// countdown's buttons only record the answer; the background service,
+/// which runs the countdown, reads it.
+@pragma('vm:entry-point')
+Future<void> onNotificationAction(NotificationResponse r) async {
+  final answer = switch (r.actionId) {
+    NotificationService.crashOkAction => CrashAnswer.ok,
+    NotificationService.crashSosAction => CrashAnswer.sos,
+    _ => null,
+  };
+  if (answer == null) return;
+  DartPluginRegistrant.ensureInitialized();
+  await CrashSettings().answer(answer);
+}
 
 /// Owns notification channels and partner-activity notifications.
 ///
@@ -68,6 +85,8 @@ class NotificationService {
           requestSoundPermission: false,
         ),
       ),
+      onDidReceiveNotificationResponse: onNotificationAction,
+      onDidReceiveBackgroundNotificationResponse: onNotificationAction,
     );
     final android = _plugin
         .resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
@@ -149,6 +168,62 @@ class NotificationService {
         autoCancel: false,
       ),
       iOS: const DarwinNotificationDetails(interruptionLevel: InterruptionLevel.timeSensitive),
+    ),
+  );
+
+  static const crashNotificationId = 9111;
+  static const crashOkAction = 'crash_ok';
+  static const crashSosAction = 'crash_sos';
+
+  /// "Are you OK?" after a suspected crash, counting down to an automatic
+  /// SOS. Loud, on the SOS channel, with the countdown in the header.
+  Future<void> showCrashCountdown({required String partnerName, required Duration left}) {
+    final until = DateTime.now().add(left);
+    return _plugin.show(
+      id: crashNotificationId,
+      title: 'Were you in a crash?',
+      body:
+          'Looma will send an SOS with your location to $partnerName in '
+          '${left.inSeconds} seconds unless you tap "I\'m OK".',
+      notificationDetails: NotificationDetails(
+        android: AndroidNotificationDetails(
+          sosChannelId,
+          'SOS alerts',
+          importance: Importance.max,
+          priority: Priority.max,
+          category: AndroidNotificationCategory.alarm,
+          visibility: NotificationVisibility.public,
+          color: const Color(0xFFD32F2F),
+          ongoing: true,
+          autoCancel: false,
+          when: until.millisecondsSinceEpoch,
+          usesChronometer: true,
+          chronometerCountDown: true,
+          timeoutAfter: left.inMilliseconds + 5000,
+          vibrationPattern: Int64List.fromList([0, 1000, 500, 1000, 500, 1000]),
+          actions: const [
+            AndroidNotificationAction(crashOkAction, "I'm OK"),
+            AndroidNotificationAction(crashSosAction, 'Send SOS now'),
+          ],
+        ),
+        iOS: const DarwinNotificationDetails(interruptionLevel: InterruptionLevel.timeSensitive),
+      ),
+    );
+  }
+
+  /// Replaces the countdown with what happened.
+  Future<void> showCrashOutcome(String title, String body) => _plugin.show(
+    id: crashNotificationId,
+    title: title,
+    body: body,
+    notificationDetails: const NotificationDetails(
+      android: AndroidNotificationDetails(
+        activityChannelId,
+        'Partner activity',
+        importance: Importance.high,
+        priority: Priority.high,
+      ),
+      iOS: DarwinNotificationDetails(),
     ),
   );
 

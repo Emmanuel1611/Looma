@@ -18,11 +18,13 @@ Looma does real-time location sharing and accountability for couples, built with
 - **Location history**: pick a day (up to 30 days back) to see your partner's or your own route on the map, with each stop named after the saved place it's in, and the distance travelled. Drives are picked out automatically, with distance, top speed, average speed and any time over a speed you choose (50 to 120 km/h, default 80). Open it from the 🕘 button on the partner card or ⋮ → Location history. Each phone deletes its own points older than 30 days once a day, because Firestore's automatic TTL deletion needs the paid plan.
 - **Safety alerts**: hold the red **SOS** button for 2 seconds to send your partner a loud alert with your location, then text or call your emergency contact (set under ⋮ → Emergency contact) or 112. Your partner is also told when your battery drops below 15%, when GPS is turned off, when you stop sharing, and when your phone hasn't sent a location for an hour.
 
+  **Crash detection** (off by default, ⋮ → Crash detection): while you're driving, a hard jolt (4 g or more) followed by the car stopping makes your phone ring with "Were you in a crash?". Tap **I'm OK** within 60 seconds, or your partner gets an SOS with your location. A dropped phone doesn't trigger it, because the car has to have been moving at 25 km/h or more and then stay stopped. The accelerometer is only read while you're driving, so it costs no battery the rest of the day. It can miss a crash or, rarely, go off when nothing happened, so it's a backup, not a replacement for calling for help.
+
   There's no server on the free Firebase plan, so these alerts are shown by Looma's background service on the partner's phone. If that phone's system kills Looma, alerts arrive the next time the app opens. That's why the SOS screen also offers SMS and a phone call.
 
 ![Screens](docs/screenshots/overview.png)
 
-_The screenshots use sample data and a drawn stand-in for the map tiles. Regenerate them with `flutter run -d chrome -t lib/preview/preview_main.dart` and `?screen=map` (or `signin`, `pairing`, `checkins`, `places`, `permissions`, `history`, `week`, `sos`, `trip`, `pause`, `widget`)._
+_The screenshots use sample data and a drawn stand-in for the map tiles. Regenerate them with `flutter run -d chrome -t lib/preview/preview_main.dart` and `?screen=map` (or `signin`, `pairing`, `checkins`, `places`, `permissions`, `history`, `week`, `sos`, `trip`, `pause`, `widget`, `crash`)._
 
 | Doc | What's in it |
 |---|---|
@@ -67,6 +69,6 @@ To publish on Google Play you'll need the background-location declaration form a
 ## Tests
 
 ```sh
-flutter test                      # domain logic, tracker, pairing transaction (77 tests)
+flutter test                      # domain logic, tracker, pairing transaction (87 tests)
 cd test/rules && npm i && npm test  # security rules on the Firestore emulator (22 tests, needs Java)
 ```

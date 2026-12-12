@@ -69,6 +69,12 @@
             android:stopWithTask="false"
             tools:replace="android:exported" />
 
+        <!-- Lets notification buttons ("I'm OK" on the crash countdown) reach
+             the app. Required by flutter_local_notifications for actions. -->
+        <receiver
+            android:exported="false"
+            android:name="com.dexterous.flutterlocalnotifications.ActionBroadcastReceiver" />
+
         <!-- Home-screen widget showing the partner's status. The background
              isolate writes its text through the home_widget plugin. -->
         <receiver

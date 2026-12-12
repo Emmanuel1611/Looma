@@ -1,7 +1,7 @@
 // Design preview: renders each screen with sample data and no Firebase.
 //
 //   flutter run -d chrome -t lib/preview/preview_main.dart
-//   then open ?screen=signin|pairing|map|checkins|places|permissions|history|week|sos|trip|pause|widget
+//   then open ?screen=signin|pairing|map|checkins|places|permissions|history|week|sos|trip|pause|widget|crash
 //
 // Used to produce the screenshots in docs/screenshots. Not part of the app.
 import 'dart:math' as math;
@@ -28,6 +28,7 @@ import '../presentation/home/sharing_controller.dart';
 import '../presentation/onboarding/permissions_screen.dart';
 import '../presentation/pairing/pairing_screen.dart';
 import '../domain/logic/widget_status.dart';
+import '../presentation/sos/crash_detection_dialog.dart';
 import '../presentation/providers.dart';
 import '../services/location_tracker.dart';
 import 'sample_photos.dart';
@@ -181,6 +182,7 @@ void main() {
     'places' => const HomeScreen(initialTab: 2),
     'history' => const HistoryScreen(),
     'week' => const WeeklySummaryScreen(),
+    'crash' => const _OpenCrashDialog(),
     'widget' => _WidgetPreview(
       const WidgetStatusBuilder().build(
         paired: true,
@@ -499,4 +501,23 @@ class _WidgetPreview extends StatelessWidget {
       ],
     ),
   );
+}
+
+/// The map with the crash-detection dialog open on top.
+class _OpenCrashDialog extends StatefulWidget {
+  const _OpenCrashDialog();
+
+  @override
+  State<_OpenCrashDialog> createState() => _OpenCrashDialogState();
+}
+
+class _OpenCrashDialogState extends State<_OpenCrashDialog> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => editCrashDetection(context));
+  }
+
+  @override
+  Widget build(BuildContext context) => const HomeScreen();
 }

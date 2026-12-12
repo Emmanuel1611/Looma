@@ -103,6 +103,7 @@ class LocationTracker {
     required this._battery,
     required this._geofences,
     this.onStatus,
+    this.onSample,
     this.batteryPollInterval = const Duration(minutes: 5),
     this.maxGeofenceAccuracy = 200,
     LocationThrottle? throttle,
@@ -132,6 +133,9 @@ class LocationTracker {
   final PauseRepository? _pauses;
   final TripProgressTracker _tripProgress;
   final void Function(TrackerStatus status)? onStatus;
+
+  /// Every fix while sharing is on and not paused (crash detection).
+  final void Function(LocationSample sample)? onSample;
   final Duration batteryPollInterval;
 
   /// Fixes worse than this can't reliably decide inside/outside a fence.
@@ -445,6 +449,7 @@ class LocationTracker {
       isCharging: _isCharging,
     );
     _lastSample = sample;
+    onSample?.call(sample);
     _locationOffReported = false;
 
     final decision = _throttle.evaluate(sample, profile);

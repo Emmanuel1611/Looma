@@ -4,6 +4,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../domain/entities/check_in.dart';
 import '../history/history_screen.dart';
+import '../history/weekly_summary_screen.dart';
 import '../providers.dart';
 import '../trips/trip_ui.dart';
 import '../widgets/async_view.dart';
@@ -100,6 +101,12 @@ Future<void> showPartnerActions(BuildContext context, WidgetRef ref) async {
               title: const Text('Location history'),
               onTap: () => Navigator.pop(c, 'history'),
             ),
+            ListTile(
+              leading: const Icon(Icons.insights),
+              title: const Text('Weekly summary'),
+              subtitle: const Text('Distance, time at places and driving'),
+              onTap: () => Navigator.pop(c, 'week'),
+            ),
           ],
         ),
       ),
@@ -134,6 +141,9 @@ Future<void> showPartnerActions(BuildContext context, WidgetRef ref) async {
         }
       case 'trip':
         await startTripFlow(context, ref);
+      case 'week':
+        await Navigator.of(context)
+            .push(MaterialPageRoute<void>(builder: (_) => const WeeklySummaryScreen()));
       case 'history':
         await Navigator.of(context)
             .push(MaterialPageRoute<void>(builder: (_) => const HistoryScreen()));

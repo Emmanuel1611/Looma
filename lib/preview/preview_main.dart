@@ -1,7 +1,7 @@
 // Design preview: renders each screen with sample data and no Firebase.
 //
 //   flutter run -d chrome -t lib/preview/preview_main.dart
-//   then open ?screen=signin|pairing|map|checkins|places|permissions|history|sos|trip|pause
+//   then open ?screen=signin|pairing|map|checkins|places|permissions|history|week|sos|trip|pause
 //
 // Used to produce the screenshots in docs/screenshots. Not part of the app.
 import 'dart:math' as math;
@@ -22,6 +22,7 @@ import '../domain/repositories/check_in_repository.dart';
 import '../domain/repositories/location_repository.dart';
 import '../presentation/auth/sign_in_screen.dart';
 import '../presentation/history/history_screen.dart';
+import '../presentation/history/weekly_summary_screen.dart';
 import '../presentation/home/home_screen.dart';
 import '../presentation/home/sharing_controller.dart';
 import '../presentation/onboarding/permissions_screen.dart';
@@ -172,6 +173,7 @@ void main() {
     'checkins' || 'sos' => const HomeScreen(initialTab: 1),
     'places' => const HomeScreen(initialTab: 2),
     'history' => const HistoryScreen(),
+    'week' => const WeeklySummaryScreen(),
     _ => const HomeScreen(),
   };
 
@@ -295,11 +297,19 @@ class _SampleHistory implements LocationRepository {
       }
     }
 
-    DateTime at(int h, int m) => from.add(Duration(hours: h, minutes: m));
-    pts.add(LocationSample(lat: home.lat, lng: home.lng, recordedAt: at(0, 5)));
-    leg(home, gym, at(6, 40), 12);
-    leg(gym, work, at(8, 5), 3, fastAt: 2); // a quick drive, briefly at 86 km/h
-    leg(work, home, at(17, 30), 18);
+    // One sample day per calendar day in range, so the weekly view has data.
+    for (
+      var day = DateTime(from.year, from.month, from.day);
+      day.isBefore(to);
+      day = DateTime(day.year, day.month, day.day + 1)
+    ) {
+      DateTime at(int h, int m) => day.add(Duration(hours: h, minutes: m));
+      final weekend = day.weekday >= 6;
+      pts.add(LocationSample(lat: home.lat, lng: home.lng, recordedAt: at(0, 5)));
+      leg(home, gym, at(weekend ? 9 : 6, 40), 12);
+      if (!weekend) leg(gym, work, at(8, 5), 3, fastAt: day.weekday == 3 ? 2 : null);
+      leg(weekend ? gym : work, home, at(weekend ? 11 : 17, 30), weekend ? 12 : 18);
+    }
     return pts.where((p) => p.recordedAt.isBefore(DateTime.now())).toList();
   }
 

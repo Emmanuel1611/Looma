@@ -30,7 +30,7 @@ _The screenshots use sample data and a drawn stand-in for the map tiles. Regener
    dart pub global activate flutterfire_cli
    flutterfire configure --project=<project-id> --platforms=android,ios
    ```
-3. Deploy the rules and indexes. The indexes include the 30-day TTL on `locationHistory.expireAt`:
+3. Deploy the rules and indexes:
    ```sh
    firebase deploy --only firestore:rules,firestore:indexes
    ```

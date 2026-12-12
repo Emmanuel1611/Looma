@@ -4,8 +4,14 @@
       "collectionGroup": "locationHistory",
       "queryScope": "COLLECTION",
       "fields": [
-        { "fieldPath": "uid", "order": "ASCENDING" },
-        { "fieldPath": "recordedAt", "order": "DESCENDING" }
+        {
+          "fieldPath": "uid",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "recordedAt",
+          "order": "DESCENDING"
+        }
       ]
     }
   ],
@@ -23,7 +29,6 @@
     {
       "collectionGroup": "locationHistory",
       "fieldPath": "expireAt",
-      "ttl": true,
       "indexes": []
     }
   ]

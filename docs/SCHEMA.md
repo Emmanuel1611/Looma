@@ -59,7 +59,7 @@ This collection is append-only. A point is written only when the user actually m
 
 `uid`, `lat`, `lng`, `accuracy?`, `speed?`, `batteryLevel?`, `recordedAt` (GPS time), `createdAt` (server time), `expireAt` (TTL)
 
-Composite index: `uid ASC, recordedAt DESC`. `lat` and `lng` are excluded from indexing. `expireAt` is a TTL field, so Firestore deletes points after 30 days.
+Composite index: `uid ASC, recordedAt DESC`. `lat` and `lng` are excluded from indexing. `expireAt` is set 30 days ahead on every point. Turning on a TTL policy for it makes Firestore delete old points automatically. TTL needs billing (the Blaze plan), so it isn't in `firestore.indexes.json`. To turn it on, upgrade the project, then run `gcloud firestore fields ttls update expireAt --collection-group=locationHistory --enable-ttl --project=looma-a46ed`, or use Firestore → TTL in the console.
 
 ## `spaces/{id}/checkIns/{checkInId}`: accountability pings
 

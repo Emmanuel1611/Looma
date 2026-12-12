@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../domain/logic/drive_analyzer.dart';
 import '../../domain/logic/timeline_builder.dart';
 import '../providers.dart';
+import 'weekly_summary_screen.dart';
 
 /// How far back the timeline goes. Matches the 30-day history cleanup.
 const historyDays = 30;
@@ -15,9 +16,12 @@ const historyDays = 30;
 /// A day of someone's movements: the route on a map, and a list of where
 /// they stopped and how they got between stops.
 class HistoryScreen extends ConsumerStatefulWidget {
-  const HistoryScreen({super.key, this.showPartner = true});
+  const HistoryScreen({super.key, this.showPartner = true, this.initialDay});
 
   final bool showPartner;
+
+  /// Opens on this day instead of today.
+  final DateTime? initialDay;
 
   @override
   ConsumerState<HistoryScreen> createState() => _HistoryScreenState();
@@ -25,7 +29,7 @@ class HistoryScreen extends ConsumerStatefulWidget {
 
 class _HistoryScreenState extends ConsumerState<HistoryScreen> {
   late bool _partner = widget.showPartner;
-  late DateTime _day = _dateOnly(DateTime.now());
+  late DateTime _day = _dateOnly(widget.initialDay ?? DateTime.now());
   Future<DayTimeline>? _future;
   Object? _loadedFor;
   final _map = MapController();
@@ -134,7 +138,18 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
     final today = _dateOnly(DateTime.now());
 
     return Scaffold(
-      appBar: AppBar(title: const Text('History')),
+      appBar: AppBar(
+        title: const Text('History'),
+        actions: [
+          IconButton(
+            tooltip: 'Weekly summary',
+            icon: const Icon(Icons.insights),
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(builder: (_) => WeeklySummaryScreen(showPartner: _partner)),
+            ),
+          ),
+        ],
+      ),
       body: Column(
         children: [
           Padding(

@@ -29,6 +29,9 @@
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
 
+    <!-- Optional fingerprint / face app lock (local_auth). -->
+    <uses-permission android:name="android.permission.USE_BIOMETRIC" />
+
     <!-- Lets PermissionsScreen ask for a battery-optimisation exemption so
          OEM task killers don't stop the service. -->
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />

@@ -7,6 +7,7 @@ import '../../domain/entities/check_in.dart';
 import '../../services/notification_service.dart';
 import '../../services/partner_activity_watcher.dart';
 import '../checkins/check_ins_screen.dart';
+import '../lock/app_lock.dart';
 import '../map/live_map_screen.dart';
 import '../onboarding/permissions_screen.dart';
 import '../places/places_screen.dart';
@@ -117,6 +118,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with WidgetsBindingObse
           PopupMenuButton<String>(
             onSelected: (v) async {
               switch (v) {
+                case 'lock':
+                  await toggleAppLock(context, ref);
                 case 'leave':
                   await _confirmLeave();
                 case 'signout':
@@ -124,9 +127,17 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with WidgetsBindingObse
                   await ref.read(authRepositoryProvider).signOut();
               }
             },
-            itemBuilder: (_) => const [
-              PopupMenuItem(value: 'leave', child: Text('Leave space')),
-              PopupMenuItem(value: 'signout', child: Text('Sign out')),
+            itemBuilder: (_) => [
+              PopupMenuItem(
+                value: 'lock',
+                child: Text(
+                  (ref.read(appLockControllerProvider).value ?? false)
+                      ? 'Turn off app lock'
+                      : 'Lock with fingerprint',
+                ),
+              ),
+              const PopupMenuItem(value: 'leave', child: Text('Leave space')),
+              const PopupMenuItem(value: 'signout', child: Text('Sign out')),
             ],
           ),
         ],

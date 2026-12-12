@@ -1,0 +1,74 @@
+# Firestore schema
+
+```
+users/{uid}
+spaces/{spaceId}
+  places/{placeId}
+  liveLocations/{uid}
+  locationHistory/{pointId}
+  checkIns/{checkInId}
+inviteCodes/{code}
+```
+
+## `users/{uid}`
+
+| field | type | notes |
+|---|---|---|
+| displayName | string | 1–50 chars |
+| email | string? | |
+| photoUrl | string? | |
+| spaceId | string? | the user's couple space; `null` when unpaired |
+| createdAt | timestamp | server time |
+| updatedAt | timestamp? | server time |
+
+## `spaces/{spaceId}`: one isolated room per couple
+
+| field | type | notes |
+|---|---|---|
+| memberIds | string[] | 1 uid while pending, 2 when active |
+| createdBy | string | uid of the inviter |
+| status | `pending` \| `active` \| `ended` | |
+| inviteCode | string? | 6 digits, only while pending |
+| inviteExpiresAt | timestamp? | at most 24 h ahead |
+| createdAt / pairedAt / endedAt | timestamp | server time |
+
+## `inviteCodes/{code}`: lookup from code to space
+
+The document id is the 6-digit code. It exists only while the invite is open, and the pairing transaction deletes it.
+
+| field | type |
+|---|---|
+| spaceId | string |
+| createdBy | string |
+| createdAt | timestamp |
+| expiresAt | timestamp |
+
+## `spaces/{id}/places/{placeId}`: saved places (geofences)
+
+`name` (1–60), `lat`, `lng`, `radiusMeters` (50–5000), `createdBy`, `createdAt`, `updatedAt?`
+
+## `spaces/{id}/liveLocations/{uid}`: latest position
+
+There is one doc per member, overwritten in place, and the live map reads only this collection.
+
+`lat`, `lng`, `accuracy?`, `speed?`, `heading?`, `batteryLevel?` (0–100), `isCharging`, `profile` (`high|balanced|saver`), `updatedAt` (server time)
+
+## `spaces/{id}/locationHistory/{pointId}`: breadcrumbs
+
+This collection is append-only. A point is written only when the user actually moved, not on heartbeats.
+
+`uid`, `lat`, `lng`, `accuracy?`, `speed?`, `batteryLevel?`, `recordedAt` (GPS time), `createdAt` (server time), `expireAt` (TTL)
+
+Composite index: `uid ASC, recordedAt DESC`. `lat` and `lng` are excluded from indexing. `expireAt` is a TTL field, so Firestore deletes points after 30 days.
+
+## `spaces/{id}/checkIns/{checkInId}`: accountability pings
+
+| field | type | notes |
+|---|---|---|
+| uid | string | author |
+| type | `manual` \| `arrival` \| `departure` \| `request` | arrival and departure come from geofences; request asks the partner to check in |
+| message | string? | ≤ 280 chars |
+| placeId / placeName | string? | set for geofence events, or when a manual check-in happens inside a place |
+| lat / lng / batteryLevel | number? | |
+| createdAt | timestamp | server time |
+| acknowledgedAt / acknowledgedBy | timestamp? / string? | set once, by the partner only |

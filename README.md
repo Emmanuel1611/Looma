@@ -1,3 +1,55 @@
 # Looma
 
-Real-time location sharing and accountability for couples (Flutter + Firebase).
+Looma does real-time location sharing and accountability for couples, built with Flutter and Firebase.
+
+- **Private couple spaces**: one person creates a single-use 6-digit code (valid 24 h) and the partner enters it. Many couples share one backend, fully isolated from each other.
+- **Live map**: both partners on an OpenStreetMap map, with last-seen time, distance and battery level.
+- **Background sharing**: an Android foreground service runs a persistent Dart isolate. It reads GPS and battery, adapts accuracy and update rate to the battery level, and writes to Firestore only when you have actually moved.
+- **Saved places**: long-press the map to add Home, Work and so on. Arriving at or leaving a place creates an automatic check-in, and the partner gets notified.
+- **Check-ins**: manual "I'm here" pings with a note, "please check in" requests, and a partner acknowledgement ("seen ✓").
+
+| Doc | What's in it |
+|---|---|
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Layers, the background pipeline, battery profiles |
+| [docs/SCHEMA.md](docs/SCHEMA.md) | Firestore collections and fields |
+| [docs/SECURITY_RULES.md](docs/SECURITY_RULES.md) | How each rule protects each feature |
+| [firestore.rules](firestore.rules) | The rules themselves |
+
+## Firebase setup
+
+1. Create a Firebase project and enable **Authentication → Email/Password** and **Cloud Firestore**.
+2. Generate the config. This overwrites the placeholder `lib/firebase_options.dart` and adds `google-services.json`:
+   ```sh
+   dart pub global activate flutterfire_cli
+   flutterfire configure --project=<project-id> --platforms=android,ios
+   ```
+3. Deploy the rules and indexes. The indexes include the 30-day TTL on `locationHistory.expireAt`:
+   ```sh
+   firebase deploy --only firestore:rules,firestore:indexes
+   ```
+
+## Run
+
+```sh
+flutter pub get
+flutter run
+```
+
+To test it, sign up on two devices, create a code on one and enter it on the other. Then tap the location icon and allow **"Allow all the time"**.
+
+### Android notes
+
+The full permission list, with the reason for each, is in `android/app/src/main/AndroidManifest.xml`. In short, the app needs FINE/COARSE location, BACKGROUND location, FOREGROUND_SERVICE together with FOREGROUND_SERVICE_LOCATION (Android 14), POST_NOTIFICATIONS (Android 13), BOOT_COMPLETED, and the battery-optimisation exemption. The plugin's `BackgroundService` is redeclared with `foregroundServiceType="location"`. `minSdk` is 24, and core-library desugaring is enabled for `flutter_local_notifications`.
+
+To publish on Google Play you'll need the background-location declaration form and a short video of the in-app disclosure (`PermissionsScreen`).
+
+### iOS notes
+
+`Info.plist` has the location usage strings and `UIBackgroundModes: location, fetch`. Before shipping on iOS, add the `permission_handler` Podfile macros (`PERMISSION_LOCATION=1`, `PERMISSION_NOTIFICATIONS=1`).
+
+## Tests
+
+```sh
+flutter test                      # domain logic, tracker, pairing transaction (30 tests)
+cd test/rules && npm i && npm test  # security rules on the Firestore emulator (18 tests, needs Java)
+```

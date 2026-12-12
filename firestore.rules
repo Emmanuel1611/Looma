@@ -1,0 +1,317 @@
+rules_version = '2';
+
+// Looma security rules.
+//
+// Model:
+//   users/{uid}                          profile; spaceId points at the user's couple space
+//   inviteCodes/{code}                   6-digit code -> pending spaceId (lookup by exact id only)
+//   spaces/{spaceId}                     isolated couple room; memberIds holds at most 2 uids
+//     places/{placeId}                   saved places (geofences)
+//     liveLocations/{uid}                latest position per member (overwritten in place)
+//     locationHistory/{pointId}          append-only breadcrumb trail
+//     checkIns/{checkInId}               accountability pings (manual, arrival, departure, request)
+//
+// See docs/SECURITY_RULES.md for how each rule maps to an app feature.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ---------- helpers ----------
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function uid() {
+      return request.auth.uid;
+    }
+
+    function userPath(userId) {
+      return /databases/$(database)/documents/users/$(userId);
+    }
+
+    function spacePath(spaceId) {
+      return /databases/$(database)/documents/spaces/$(spaceId);
+    }
+
+    function invitePath(code) {
+      return /databases/$(database)/documents/inviteCodes/$(code);
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function changedKeys() {
+      return request.resource.data.diff(resource.data).affectedKeys();
+    }
+
+    function isValidCode(code) {
+      return code is string && code.matches('^[0-9]{6}$');
+    }
+
+    function isLat(v) {
+      return v is number && v >= -90 && v <= 90;
+    }
+
+    function isLng(v) {
+      return v is number && v >= -180 && v <= 180;
+    }
+
+    function isOptionalNumber(data, key) {
+      return !(key in data) || data[key] == null || data[key] is number;
+    }
+
+    function isBattery(data) {
+      return !('batteryLevel' in data) || data.batteryLevel == null
+        || (data.batteryLevel is int && data.batteryLevel >= 0 && data.batteryLevel <= 100);
+    }
+
+    function isMemberOf(spaceId) {
+      return signedIn() && uid() in get(spacePath(spaceId)).data.memberIds;
+    }
+
+    function isActiveMemberOf(spaceId) {
+      let space = get(spacePath(spaceId)).data;
+      return signedIn() && uid() in space.memberIds && space.status == 'active';
+    }
+
+    // True when the caller and `other` are both members of the caller's space.
+    function sharesSpaceWith(other) {
+      let me = get(userPath(uid())).data;
+      return me.spaceId != null
+        && get(spacePath(me.spaceId)).data.memberIds.hasAll([uid(), other]);
+    }
+
+    // ---------- users ----------
+
+    match /users/{userId} {
+      // Own profile, or the partner's profile. Nobody else, and no listing.
+      allow get: if signedIn() && (userId == uid() || sharesSpaceWith(userId));
+      allow list: if false;
+
+      allow create: if signedIn()
+        && userId == uid()
+        && incoming().keys().hasOnly(['displayName', 'email', 'photoUrl', 'spaceId', 'createdAt'])
+        && incoming().displayName is string
+        && incoming().displayName.size() >= 1 && incoming().displayName.size() <= 50
+        && incoming().spaceId == null
+        && incoming().createdAt == request.time;
+
+      allow update: if signedIn()
+        && userId == uid()
+        && changedKeys().hasOnly(['displayName', 'photoUrl', 'spaceId', 'updatedAt'])
+        && incoming().displayName is string
+        && incoming().displayName.size() >= 1 && incoming().displayName.size() <= 50
+        && (
+          // spaceId unchanged, cleared (leaving), or pointing at a space the
+          // caller is a member of once this write commits (create / join).
+          incoming().spaceId == existing().spaceId
+          || incoming().spaceId == null
+          || uid() in getAfter(spacePath(incoming().spaceId)).data.memberIds
+        );
+
+      allow delete: if false;
+    }
+
+    // ---------- invite codes ----------
+
+    match /inviteCodes/{code} {
+      // Point lookups only: you must already know the code. Listing would
+      // let anyone enumerate open invites.
+      allow get: if signedIn();
+      allow list: if false;
+
+      // Created together with (or alongside an update of) the creator's
+      // pending space, which must reference this exact code.
+      allow create: if signedIn()
+        && isValidCode(code)
+        && incoming().keys().hasOnly(['spaceId', 'createdBy', 'createdAt', 'expiresAt'])
+        && incoming().createdBy == uid()
+        && incoming().createdAt == request.time
+        && incoming().expiresAt is timestamp
+        && incoming().expiresAt > request.time
+        && incoming().expiresAt <= request.time + duration.value(25, 'h')
+        && getAfter(spacePath(incoming().spaceId)).data.createdBy == uid()
+        && getAfter(spacePath(incoming().spaceId)).data.status == 'pending'
+        && getAfter(spacePath(incoming().spaceId)).data.inviteCode == code;
+
+      allow update: if false;
+
+      // The creator can revoke it, or the joiner consumes it in the pairing
+      // transaction (they must end up in the space, and must not have been
+      // in it before).
+      allow delete: if signedIn() && (
+        existing().createdBy == uid()
+        || (
+          !(uid() in get(spacePath(existing().spaceId)).data.memberIds)
+          && uid() in getAfter(spacePath(existing().spaceId)).data.memberIds
+          && getAfter(spacePath(existing().spaceId)).data.status == 'active'
+        )
+      );
+    }
+
+    // ---------- spaces ----------
+
+    match /spaces/{spaceId} {
+      allow get: if isMemberOf(spaceId);
+      // Clients query with where('memberIds', 'array-contains', uid). The rule
+      // engine proves the query can only return the caller's spaces.
+      allow list: if signedIn() && uid() in resource.data.memberIds;
+
+      // Creator opens a pending space with a fresh invite code in the same commit.
+      allow create: if signedIn()
+        && incoming().keys().hasOnly(['memberIds', 'createdBy', 'createdAt', 'status', 'inviteCode', 'inviteExpiresAt'])
+        && incoming().createdBy == uid()
+        && incoming().memberIds == [uid()]
+        && incoming().status == 'pending'
+        && incoming().createdAt == request.time
+        && isValidCode(incoming().inviteCode)
+        && existsAfter(invitePath(incoming().inviteCode))
+        && getAfter(invitePath(incoming().inviteCode)).data.spaceId == spaceId;
+
+      allow update: if signedIn() && (isJoining() || isRotatingCode() || isLeaving());
+
+      // A creator may discard a space nobody joined.
+      allow delete: if signedIn()
+        && existing().createdBy == uid()
+        && existing().status == 'pending'
+        && existing().memberIds == [uid()];
+
+      // Second user joins with a valid, unexpired code. They prove they know
+      // the code by deleting inviteCodes/{code} in the same transaction.
+      function isJoining() {
+        let code = existing().inviteCode;
+        return !(uid() in existing().memberIds)
+          && existing().status == 'pending'
+          && existing().memberIds.size() == 1
+          && incoming().memberIds == existing().memberIds.concat([uid()])
+          && incoming().status == 'active'
+          && incoming().inviteCode == null
+          && incoming().pairedAt == request.time
+          && changedKeys().hasOnly(['memberIds', 'status', 'inviteCode', 'inviteExpiresAt', 'pairedAt'])
+          && exists(invitePath(code))
+          && get(invitePath(code)).data.spaceId == spaceId
+          && get(invitePath(code)).data.expiresAt > request.time
+          && !existsAfter(invitePath(code));
+      }
+
+      // Creator replaces an expired or leaked code while still pending.
+      function isRotatingCode() {
+        return existing().createdBy == uid()
+          && existing().status == 'pending'
+          && changedKeys().hasOnly(['inviteCode', 'inviteExpiresAt'])
+          && isValidCode(incoming().inviteCode)
+          && existsAfter(invitePath(incoming().inviteCode))
+          && getAfter(invitePath(incoming().inviteCode)).data.spaceId == spaceId;
+      }
+
+      // A member removes only themselves and ends the space.
+      function isLeaving() {
+        return uid() in existing().memberIds
+          && incoming().memberIds == existing().memberIds.removeAll([uid()])
+          && incoming().status == 'ended'
+          && incoming().endedAt == request.time
+          && changedKeys().hasOnly(['memberIds', 'status', 'endedAt']);
+      }
+
+      // ----- saved places (geofences) -----
+      match /places/{placeId} {
+        allow read: if isMemberOf(spaceId);
+
+        allow create: if isActiveMemberOf(spaceId)
+          && incoming().keys().hasOnly(['name', 'lat', 'lng', 'radiusMeters', 'createdBy', 'createdAt'])
+          && isValidPlace(incoming())
+          && incoming().createdBy == uid()
+          && incoming().createdAt == request.time;
+
+        allow update: if isActiveMemberOf(spaceId)
+          && changedKeys().hasOnly(['name', 'lat', 'lng', 'radiusMeters', 'updatedAt'])
+          && isValidPlace(incoming())
+          && incoming().updatedAt == request.time;
+
+        allow delete: if isActiveMemberOf(spaceId);
+
+        function isValidPlace(d) {
+          return d.name is string && d.name.size() >= 1 && d.name.size() <= 60
+            && isLat(d.lat) && isLng(d.lng)
+            && d.radiusMeters is number && d.radiusMeters >= 50 && d.radiusMeters <= 5000;
+        }
+      }
+
+      // ----- latest position, one doc per member -----
+      match /liveLocations/{memberId} {
+        allow read: if isMemberOf(spaceId);
+
+        allow create, update: if memberId == uid()
+          && isActiveMemberOf(spaceId)
+          && incoming().keys().hasOnly(['lat', 'lng', 'accuracy', 'speed', 'heading',
+                                        'batteryLevel', 'isCharging', 'profile', 'updatedAt'])
+          && isLat(incoming().lat) && isLng(incoming().lng)
+          && isOptionalNumber(incoming(), 'accuracy')
+          && isOptionalNumber(incoming(), 'speed')
+          && isOptionalNumber(incoming(), 'heading')
+          && isBattery(incoming())
+          && incoming().updatedAt == request.time;
+
+        allow delete: if memberId == uid() && isMemberOf(spaceId);
+      }
+
+      // ----- breadcrumb trail, append-only -----
+      match /locationHistory/{pointId} {
+        allow read: if isMemberOf(spaceId);
+
+        allow create: if isActiveMemberOf(spaceId)
+          && incoming().keys().hasOnly(['uid', 'lat', 'lng', 'accuracy', 'speed',
+                                        'batteryLevel', 'recordedAt', 'createdAt', 'expireAt'])
+          && incoming().uid == uid()
+          && isLat(incoming().lat) && isLng(incoming().lng)
+          && isOptionalNumber(incoming(), 'accuracy')
+          && isOptionalNumber(incoming(), 'speed')
+          && isBattery(incoming())
+          && incoming().recordedAt is timestamp
+          && incoming().recordedAt <= request.time + duration.value(5, 'm')
+          && incoming().createdAt == request.time
+          && incoming().expireAt is timestamp;
+
+        // History is evidence for accountability: nobody rewrites it.
+        allow update: if false;
+        // Owners may erase their own trail.
+        allow delete: if isMemberOf(spaceId) && existing().uid == uid();
+      }
+
+      // ----- accountability check-ins -----
+      match /checkIns/{checkInId} {
+        allow read: if isMemberOf(spaceId);
+
+        allow create: if isActiveMemberOf(spaceId)
+          && incoming().keys().hasOnly(['uid', 'type', 'message', 'placeId', 'placeName',
+                                        'lat', 'lng', 'batteryLevel', 'createdAt',
+                                        'acknowledgedAt', 'acknowledgedBy'])
+          && incoming().uid == uid()
+          && incoming().type in ['manual', 'arrival', 'departure', 'request']
+          && (!('message' in incoming()) || incoming().message == null
+              || (incoming().message is string && incoming().message.size() <= 280))
+          && (!('lat' in incoming()) || incoming().lat == null || isLat(incoming().lat))
+          && (!('lng' in incoming()) || incoming().lng == null || isLng(incoming().lng))
+          && isBattery(incoming())
+          && incoming().createdAt == request.time
+          && incoming().get('acknowledgedAt', null) == null
+          && incoming().get('acknowledgedBy', null) == null;
+
+        // Only the partner may acknowledge, and only once.
+        allow update: if isActiveMemberOf(spaceId)
+          && existing().uid != uid()
+          && existing().get('acknowledgedAt', null) == null
+          && changedKeys().hasOnly(['acknowledgedAt', 'acknowledgedBy'])
+          && incoming().acknowledgedBy == uid()
+          && incoming().acknowledgedAt == request.time;
+
+        allow delete: if isMemberOf(spaceId) && existing().uid == uid();
+      }
+    }
+  }
+}

@@ -12,6 +12,7 @@ import {
   Timestamp,
   arrayUnion,
   deleteDoc,
+  deleteField,
   doc,
   getDoc,
   getDocs,
@@ -128,6 +129,16 @@ describe('users', () => {
     await assertSucceeds(getDoc(doc(db(BOB), 'users', BOB)));
     await assertFails(getDoc(doc(db(EVE), 'users', ALICE)));
     await assertFails(getDocs(collection(db(ALICE), 'users')));
+  });
+
+  test('can set a small profile photo on own profile only', async () => {
+    await seedActiveSpace();
+    const small = 'A'.repeat(20000);
+    await assertSucceeds(updateDoc(doc(db(ALICE), 'users', ALICE), { photoData: small, updatedAt: serverTimestamp() }));
+    await assertFails(updateDoc(doc(db(ALICE), 'users', ALICE), { photoData: 'A'.repeat(60001) }));
+    await assertFails(updateDoc(doc(db(ALICE), 'users', ALICE), { photoData: 42 }));
+    await assertFails(updateDoc(doc(db(BOB), 'users', ALICE), { photoData: small }));
+    await assertSucceeds(updateDoc(doc(db(ALICE), 'users', ALICE), { photoData: deleteField() }));
   });
 });
 

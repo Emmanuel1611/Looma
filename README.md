@@ -9,6 +9,8 @@ Looma does real-time location sharing and accountability for couples, built with
 - **Background sharing**: an Android foreground service runs a persistent Dart isolate. It reads GPS and battery, adapts accuracy and update rate to the battery level, and writes to Firestore only when you have actually moved.
 - **Saved places**: long-press the map to add Home, Work and so on. Arriving at or leaving a place creates an automatic check-in, and the partner gets notified.
 - **Check-ins**: manual "I'm here" pings with a note, "please check in" requests, and a partner acknowledgement ("seen ✓").
+- **Profile photos**: ⋮ → Profile photo to pick one from your gallery or take a selfie. It shows on the map, the partner card and in Check-ins. Firebase Storage needs the paid plan, so the photo is shrunk to 144 px (about 10–15 KB) and saved on your profile document.
+- **Home-screen widget (Android)**: long-press the home screen → Widgets → Looma. It shows your partner's name, the saved place they're at or how far they are from you, their battery and when they were last seen, or that they paused sharing. Looma's background service updates it whenever your partner moves, so it only stays current while your own sharing is on. Tap it to open Looma.
 - **Weekly summary**: from History (📈) or the partner card's ⋯ menu. The last 7 days (or up to 3 weeks back) show distance per day (tap a bar to open that day), time at each saved place, and drives with top speed and times over your limit. It reads that week's saved points in one go, so it costs a few hundred to a few thousand Firestore reads each time it opens.
 - **Shared trips**: tap ➦ on the partner card and pick a saved place (or your partner) to share where you're heading. Your partner sees a live arrival time on the map and is told when you arrive. The banner shows "running late" if you're 5+ minutes past the ETA. The ETA uses straight-line distance × 1.3 and your recent speed, because routing services cost money; it is an estimate.
 - **Quick actions**: on the map's partner card, the ➤ button opens directions to your partner in your maps app, and ⋯ opens one-tap messages ("On my way", "Running late", "Glad you made it ❤️"…), "ask to check in", share a trip and history. Answer your partner's arrival in Check-ins with a ❤️. In Places, the bell on each place turns its arrive/leave notifications off on your phone only. They still show in Check-ins, and safety alerts are never muted.
@@ -20,7 +22,7 @@ Looma does real-time location sharing and accountability for couples, built with
 
 ![Screens](docs/screenshots/overview.png)
 
-_The screenshots use sample data and a drawn stand-in for the map tiles. Regenerate them with `flutter run -d chrome -t lib/preview/preview_main.dart` and `?screen=map` (or `signin`, `pairing`, `checkins`, `places`, `permissions`, `history`, `week`, `sos`, `trip`, `pause`)._
+_The screenshots use sample data and a drawn stand-in for the map tiles. Regenerate them with `flutter run -d chrome -t lib/preview/preview_main.dart` and `?screen=map` (or `signin`, `pairing`, `checkins`, `places`, `permissions`, `history`, `week`, `sos`, `trip`, `pause`, `widget`)._
 
 | Doc | What's in it |
 |---|---|
@@ -65,6 +67,6 @@ To publish on Google Play you'll need the background-location declaration form a
 ## Tests
 
 ```sh
-flutter test                      # domain logic, tracker, pairing transaction (69 tests)
-cd test/rules && npm i && npm test  # security rules on the Firestore emulator (21 tests, needs Java)
+flutter test                      # domain logic, tracker, pairing transaction (77 tests)
+cd test/rules && npm i && npm test  # security rules on the Firestore emulator (22 tests, needs Java)
 ```

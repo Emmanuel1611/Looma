@@ -18,7 +18,8 @@ inviteCodes/{code}
 |---|---|---|
 | displayName | string | 1–50 chars |
 | email | string? | |
-| photoUrl | string? | |
+| photoUrl | string? | from Google sign-in |
+| photoData | string? | profile photo picked in Looma: base64 JPEG, ≤ 60,000 chars (rule-enforced). Shown instead of `photoUrl` |
 | spaceId | string? | the user's couple space; `null` when unpaired |
 | createdAt | timestamp | server time |
 | updatedAt | timestamp? | server time |

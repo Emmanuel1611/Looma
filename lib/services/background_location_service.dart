@@ -22,6 +22,7 @@ import '../domain/logic/stale_location_monitor.dart';
 import '../firebase_options.dart';
 import 'geofence_service.dart';
 import 'history_cleanup.dart';
+import 'home_widget_updater.dart';
 import 'location_tracker.dart';
 import 'notification_service.dart';
 import 'partner_activity_watcher.dart';
@@ -225,6 +226,18 @@ Future<void> backgroundEntryPoint(ServiceInstance service) async {
   }, onError: (Object _) {});
   final cleanupTimer = Timer.periodic(const Duration(hours: 6), (_) => tidy());
 
+  // Home-screen widget: partner's place or distance, battery, last seen.
+  final widget = PartnerWidgetFeed(
+    uid: uid,
+    space: space,
+    users: users,
+    locations: locations,
+    places: FirestorePlaceRepository(db),
+    pauses: FirestorePauseRepository(db),
+    updater: PartnerWidgetUpdater(const HomeWidgetSink()),
+  )..start();
+  final widgetTimer = Timer.periodic(const Duration(minutes: 15), (_) => widget.refresh());
+
   await tracker.start();
 
   service.on(BackgroundLocationService._requestStatusEvent).listen((_) {
@@ -238,6 +251,8 @@ Future<void> backgroundEntryPoint(ServiceInstance service) async {
     quietTimer.cancel();
     await cleanupSub.cancel();
     cleanupTimer.cancel();
+    await widget.stop();
+    widgetTimer.cancel();
     await tracker.stop();
     service.invoke(BackgroundLocationService._statusEvent, null);
     await service.stopSelf();

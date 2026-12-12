@@ -12,6 +12,7 @@ import '../lock/app_lock.dart';
 import '../map/live_map_screen.dart';
 import '../onboarding/permissions_screen.dart';
 import '../places/places_screen.dart';
+import '../profile/profile_photo.dart';
 import '../providers.dart';
 import '../sos/sos_button.dart';
 import 'pause_sheet.dart';
@@ -144,6 +145,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with WidgetsBindingObse
               switch (v) {
                 case 'lock':
                   await toggleAppLock(context, ref);
+                case 'photo':
+                  await editProfilePhoto(context, ref);
                 case 'history':
                   await Navigator.of(context)
                       .push(MaterialPageRoute<void>(builder: (_) => const HistoryScreen()));
@@ -165,6 +168,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with WidgetsBindingObse
                       : 'Lock with fingerprint',
                 ),
               ),
+              const PopupMenuItem(value: 'photo', child: Text('Profile photo')),
               const PopupMenuItem(value: 'history', child: Text('Location history')),
               const PopupMenuItem(value: 'contact', child: Text('Emergency contact')),
               const PopupMenuItem(value: 'leave', child: Text('Leave space')),

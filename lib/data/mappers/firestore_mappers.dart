@@ -20,6 +20,7 @@ AppUser userFromDoc(DocumentSnapshot<Json> doc) {
     displayName: d['displayName'] as String? ?? '',
     email: d['email'] as String?,
     photoUrl: d['photoUrl'] as String?,
+    photoData: d['photoData'] as String?,
     spaceId: d['spaceId'] as String?,
   );
 }

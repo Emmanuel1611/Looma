@@ -1,7 +1,7 @@
 // Design preview: renders each screen with sample data and no Firebase.
 //
 //   flutter run -d chrome -t lib/preview/preview_main.dart
-//   then open ?screen=signin|pairing|map|checkins|places|permissions|history|week|sos|trip|pause
+//   then open ?screen=signin|pairing|map|checkins|places|permissions|history|week|sos|trip|pause|widget
 //
 // Used to produce the screenshots in docs/screenshots. Not part of the app.
 import 'dart:math' as math;
@@ -27,15 +27,22 @@ import '../presentation/home/home_screen.dart';
 import '../presentation/home/sharing_controller.dart';
 import '../presentation/onboarding/permissions_screen.dart';
 import '../presentation/pairing/pairing_screen.dart';
+import '../domain/logic/widget_status.dart';
 import '../presentation/providers.dart';
 import '../services/location_tracker.dart';
+import 'sample_photos.dart';
 
 void main() {
   final screen = Uri.base.queryParameters['screen'] ?? 'map';
   final now = DateTime.now();
 
-  const me = AppUser(uid: 'me', displayName: 'Emmanuel', spaceId: 's1');
-  const partner = AppUser(uid: 'partner', displayName: 'Amara', spaceId: 's1');
+  const me = AppUser(uid: 'me', displayName: 'Emmanuel', spaceId: 's1', photoData: sampleMyPhoto);
+  const partner = AppUser(
+    uid: 'partner',
+    displayName: 'Amara',
+    spaceId: 's1',
+    photoData: samplePartnerPhoto,
+  );
   final pairing = screen == 'pairing';
   final space = pairing
       ? Space(
@@ -174,6 +181,30 @@ void main() {
     'places' => const HomeScreen(initialTab: 2),
     'history' => const HistoryScreen(),
     'week' => const WeeklySummaryScreen(),
+    'widget' => _WidgetPreview(
+      const WidgetStatusBuilder().build(
+        paired: true,
+        partnerName: partner.displayName,
+        partner: live.first,
+        me: live.last,
+        places: const [gym, home, work],
+        now: now,
+      ),
+      const WidgetStatusBuilder().build(
+        paired: true,
+        partnerName: partner.displayName,
+        partner: LiveLocation(
+          uid: 'partner',
+          lat: 0.3621,
+          lng: 32.6105,
+          batteryLevel: 23,
+          updatedAt: now.subtract(const Duration(minutes: 6)),
+        ),
+        me: live.last,
+        places: const [gym, home, work],
+        now: now,
+      ),
+    ),
     _ => const HomeScreen(),
   };
 
@@ -400,4 +431,72 @@ class _StreetsPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+}
+
+/// A home screen with the Looma widget, drawn like
+/// android/app/src/main/res/layout/looma_widget.xml.
+class _WidgetPreview extends StatelessWidget {
+  const _WidgetPreview(this.atPlace, this.onTheMove);
+
+  final WidgetStatus atPlace;
+  final WidgetStatus onTheMove;
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    body: Container(
+      width: double.infinity,
+      decoration: const BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [Color(0xFF3A4E7A), Color(0xFF7A5C8E), Color(0xFFE09A86)],
+        ),
+      ),
+      padding: const EdgeInsets.fromLTRB(20, 80, 20, 20),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            '${DateTime.now().hour.toString().padLeft(2, '0')}:'
+            '${DateTime.now().minute.toString().padLeft(2, '0')}',
+            style: const TextStyle(color: Colors.white, fontSize: 56, fontWeight: FontWeight.w300),
+          ),
+          const SizedBox(height: 32),
+          _tile(atPlace),
+          const SizedBox(height: 16),
+          _tile(onTheMove),
+          const SizedBox(height: 24),
+          const Text(
+            'Long-press the home screen → Widgets → Looma',
+            style: TextStyle(color: Colors.white70),
+          ),
+        ],
+      ),
+    ),
+  );
+
+  Widget _tile(WidgetStatus s) => Container(
+    width: 260,
+    padding: const EdgeInsets.all(12),
+    decoration: BoxDecoration(
+      color: const Color(0xFFFFF8F7),
+      borderRadius: BorderRadius.circular(20),
+    ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          s.title,
+          style: const TextStyle(
+            color: Color(0xFFB0174D),
+            fontSize: 16,
+            fontWeight: FontWeight.bold,
+          ),
+        ),
+        Text(s.line1, style: const TextStyle(color: Color(0xFF2B1A1F), fontSize: 14)),
+        if (s.line2.isNotEmpty)
+          Text(s.line2, style: const TextStyle(color: Color(0xFF6E5A60), fontSize: 12)),
+      ],
+    ),
+  );
 }

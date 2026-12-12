@@ -1,0 +1,39 @@
+{
+  "project_info": {
+    "project_number": "701359623318",
+    "project_id": "looma-a46ed",
+    "storage_bucket": "looma-a46ed.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:701359623318:android:2f0711c44ddefbe11e06b7",
+        "android_client_info": {
+          "package_name": "com.looma.looma"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "701359623318-vad0cl7ps93i195j7e4sdu6pgsdjsjeg.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDAOcu-AnclmMT1Xr8ulhII2NNjv8EbqXg"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "701359623318-vad0cl7ps93i195j7e4sdu6pgsdjsjeg.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
